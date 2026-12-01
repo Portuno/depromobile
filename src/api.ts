@@ -184,6 +184,11 @@ export type DiarioDia = {
   mapa: { puntos: [number, number][]; paradas: { lat: number; lon: number; n: number; lugar: string | null }[] }
 }
 export const traerDiario = (c: Credenciales, fecha: string) => pedir<DiarioDia>(c, `diario?fecha=${fecha}`)
+/** El tablero al abrir (Mobile 2.13): la agenda, el correo sin leer y las conexiones. */
+export type EventoTablero = { titulo: string; fecha: string; hora: string | null; fin: string | null; lugar: string | null; capa: string; url: string | null }
+export type Conexion = { id: string; nombre: string; ok: boolean; detalle: string | null }
+export type Tablero = { en: number; agenda: { hoy: EventoTablero[]; proximo: EventoTablero | null; aviso: string | null }; correo: { noLeidos: number; conectado: boolean }; conexiones: Conexion[] }
+export const traerTablero = (c: Credenciales) => pedir<Tablero>(c, 'tablero')
 
 // ─── Mobile 2.3: lo que suena ───────────────────────────────────────────
 export const mandarEscuchas = (c: Credenciales, escuchas: { en: number; tema: string; artista: string; app?: string }[]) => pedir<{ nuevas: number }>(c, 'escuchas', { method: 'POST', body: JSON.stringify({ escuchas }) })

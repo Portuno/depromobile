@@ -28,7 +28,7 @@ test('Mobile 2.9 · gasto: créditos y tokens en corto, la pausa hasta mañana a
 test('Mobile 2.9 · gasto: está en el Menú y la app solo pide rutas del contrato', () => {
   const modulos = fs.readFileSync('src/modulos.ts', 'utf8')
   assert.match(modulos, /gasto: \{ nombre: 'Gasto'/)
-  assert.match(modulos, /'estado', 'gasto', 'captura'\]/)
+  assert.match(modulos, /\{ nombre: 'Plata', modulos: \['plata', 'compras', 'gasto'\] \}/)
   const contrato = fs.readFileSync('src/contrato.ts', 'utf8')
   for (const r of ["ruta: 'gasto', metodo: 'GET'", "ruta: 'gasto/modo', metodo: 'POST'", "ruta: 'gasto/ajustes', metodo: 'POST'"]) assert.ok(contrato.includes(r), r)
 })

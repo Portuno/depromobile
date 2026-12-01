@@ -1,10 +1,11 @@
 /**
  * Los módulos de la app (Mobile 2.0): un solo lugar con su nombre, su ícono y para qué sirve. La barra de abajo muestra
- * cuatro; el Menú, todos.
+ * cinco; el Menú, todos, agrupados por tema (Mobile 2.13).
  */
-export type Modulo = 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto'
+export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto'
 
 export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: string }> = {
+  inicio: { nombre: 'Inicio', icono: '◎', para: 'Lo de ahora y lo pendiente' },
   hoy: { nombre: 'Hoy', icono: '💬', para: 'Charlar con Mastropiero' },
   mapa: { nombre: 'Mapa', icono: '🗺', para: 'Por dónde anduviste' },
   escucha: { nombre: 'Escucha', icono: '🎙', para: 'Tu voz y tus charlas' },
@@ -27,7 +28,21 @@ export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: stri
   gasto: { nombre: 'Gasto', icono: '⛽', para: 'Lo que gasta la IA, y frenarlo' },
 }
 
-/** Los fijos de abajo. */
-export const BARRA: Modulo[] = ['hoy', 'mapa', 'escucha', 'menu']
-/** Los del Menú, en orden. */
-export const EN_MENU: Modulo[] = ['run', 'diario', 'hoy', 'buscar', 'mapa', 'escucha', 'gente', 'compras', 'plata', 'semana', 'validar', 'respirar', 'actividad', 'animo', 'audios', 'sueno', 'estado', 'gasto', 'captura']
+/** Los fijos de abajo (se pasa de uno a otro deslizando). Al abrir, Inicio. */
+export const BARRA: Modulo[] = ['inicio', 'hoy', 'mapa', 'escucha', 'menu']
+/** El vecino en la barra hacia un lado (deslizar): -1 izquierda, 1 derecha. Fuera de la barra o en el borde, null. */
+export function vecinoEnBarra(actual: Modulo, lado: -1 | 1): Modulo | null {
+  const i = BARRA.indexOf(actual)
+  return i < 0 ? null : BARRA[i + lado] ?? null
+}
+/** El Menú, por tema (Mobile 2.13). */
+export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
+  { nombre: 'Mente', modulos: ['hoy', 'run', 'diario', 'validar', 'buscar', 'semana'] },
+  { nombre: 'Cuerpo', modulos: ['actividad', 'sueno', 'animo', 'respirar'] },
+  { nombre: 'Plata', modulos: ['plata', 'compras', 'gasto'] },
+  { nombre: 'Gente', modulos: ['gente'] },
+  { nombre: 'Lugar', modulos: ['mapa'] },
+  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'captura'] },
+]
+/** Los del Menú, en orden (todos los de los grupos). */
+export const EN_MENU: Modulo[] = GRUPOS.flatMap((g) => g.modulos)

@@ -14,7 +14,7 @@
 
 ## Etapas (cada una se publica sola; lo que necesita APK va al final de la etapa)
 
-### 1. Arreglar lo que molesta (OTA + 1 APK)
+### 1. Arreglar lo que molesta (OTA + 1 APK) · hecho (1.7.0)
 - **Mapa usable.** Hoy es un WebView con Leaflet que baja todo por internet: lento, se recarga, no anda bien. Pasar a un
   mapa nativo (MapLibre, con caché de mosaicos) → **APK**. Antes, medir qué falla exactamente.
 - **Validar.**
@@ -25,7 +25,7 @@
     todas, o las abrís. Así hay «algo que validar» y no 40.000 variantes de lo mismo.
 - **Sacar vibraciones** (Validar, Respirar).
 
-### 2. Inicio nuevo: tablero + menú (OTA)
+### 2. Inicio nuevo: tablero + menú (OTA) · hecho (2.13)
 - Al abrir: un **tablero** con lo que importa y botones directos.
   - **Lo de ahora:** la banda de la run, el próximo evento del calendario, correos sin leer y lo que está sonando.
   - **Lo pendiente:** cuánto espera en Validar y el estado de las conexiones.
@@ -41,7 +41,7 @@
 - **Música:** lo que suena, lo que escuchaste hoy y la semana, tu gusto (de las escuchas del teléfono, Spotify y YouTube).
 - **Conexiones:** Google, Drive, Gmail, Telegram, WhatsApp, Spotify… cuáles andan, cuáles hay que reconectar.
 
-### 4. Conversar (Hoy) de primera (OTA)
+### 4. Conversar (Hoy) de primera (OTA) · hecho (2.12)
 - **Respuestas con formato:** Markdown, listas, links, tablas.
 - **Documentos que genera:** se abren adentro de la app y se guardan en Drive.
 - **Borradores de correo:** como tarjeta con «Abrir en Gmail» o «Editar».

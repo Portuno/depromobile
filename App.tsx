@@ -6,9 +6,12 @@
  * La escucha sigue siendo de la app (EscuchaGlobal): no se apaga al cambiar de módulo, y el botón de Escucha lo dice con
  * un punto (dorado escuchando, rojo grabando).
  * Sin vincular: Vincular; recién vinculado: Rescate; lo que llega por «Compartir → Deprocast», Compartir.
+ *
+ * Mobile 2.13: al abrir, Inicio (el tablero). Abajo, cinco: Inicio, Hoy, Mapa, Escucha y Menú; deslizando de costado se
+ * pasa de uno al vecino (menos en el Mapa, que se arrastra). Cada cambio de módulo entra con una transición corta.
  */
-import { useCallback, useEffect, useState } from 'react'
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Animated, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { esPedidoDeDictado, pestanaDelLink } from './src/logica/atajo'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
@@ -60,9 +63,10 @@ import { Rescate } from './src/pantallas/Rescate'
 import { Menu } from './src/pantallas/Menu'
 import { Actividad } from './src/pantallas/Actividad'
 import { Audios } from './src/pantallas/Audios'
+import { Inicio } from './src/pantallas/Inicio'
 import { Cartel } from './src/cartel'
 import { EscuchaGlobal, useEscuchaGlobal } from './src/escuchaGlobal'
-import { type Modulo, MODULOS, BARRA } from './src/modulos'
+import { type Modulo, MODULOS, BARRA, vecinoEnBarra } from './src/modulos'
 import { ESP, LETRA, TOQUE, useTema } from './src/tema'
 
 // Los errores sin atrapar se reportan a Deprocast (Mobile 2.5): se arregla sin tener el teléfono en la mano.
@@ -71,7 +75,34 @@ instalarReporteDeErrores()
 export default function App() {
   const t = useTema()
   const [c, setC] = useState<Credenciales | null | undefined>(undefined)
-  const [modulo, setModulo] = useState<Modulo>('hoy')
+  const [modulo, setModulo] = useState<Modulo>('inicio')
+  // La transición (Mobile 2.13): el módulo nuevo entra desde el lado hacia el que te moviste en la barra.
+  const entrada = useRef(new Animated.Value(1)).current
+  const lado = useRef(0)
+  const anterior = useRef<Modulo>('inicio')
+  // El lado se decide en el mismo render que cambia el módulo (así la primera imagen ya sale corrida).
+  if (anterior.current !== modulo) {
+    const a = BARRA.indexOf(anterior.current)
+    const b = BARRA.indexOf(modulo)
+    lado.current = a >= 0 && b >= 0 ? Math.sign(b - a) : 0
+    anterior.current = modulo
+    entrada.setValue(0)
+  }
+  useEffect(() => {
+    Animated.timing(entrada, { toValue: 1, duration: 180, useNativeDriver: true }).start()
+  }, [modulo, entrada])
+  // Deslizar de costado: al vecino de la barra.
+  const moduloRef = useRef(modulo)
+  moduloRef.current = modulo
+  const deslizar = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => moduloRef.current !== 'mapa' && moduloRef.current !== 'validar' && Math.abs(g.dx) > 48 && Math.abs(g.dy) < Math.abs(g.dx) / 3,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) < 80 && Math.abs(g.vx) < 0.5) return
+      const m = vecinoEnBarra(moduloRef.current, g.dx < 0 ? 1 : -1)
+      if (m) setModulo(m)
+    },
+    onPanResponderTerminationRequest: () => true,
+  }), [])
   const [rescate, setRescate] = useState(false)
   // La confirmación de lo compartido (Fragua #313): un cartel arriba que se va solo, no un diálogo que tapa Hoy.
   const [cartel, setCartel] = useState<string | null>(null)
@@ -145,8 +176,9 @@ export default function App() {
         <Compartir c={c} items={items} resolviendo={compartido.isResolving} listo={(m) => { compartido.clearSharedPayloads(); setModulo('hoy'); setCartel(m) }} />
       ) : (
         <EscuchaGlobal c={c}>
-          <View style={s.cuerpo}>
-            {modulo === 'hoy' ? <Hoy c={c} irA={setModulo} dictar={dictar} />
+          <Animated.View style={[s.cuerpo, { opacity: entrada, transform: [{ translateX: entrada.interpolate({ inputRange: [0, 1], outputRange: [lado.current * 32, 0] }) }] }]} {...deslizar.panHandlers}>
+            {modulo === 'inicio' ? <Inicio c={c} irA={setModulo} dictar={() => { setModulo('hoy'); setDictar(Date.now()) }} avisar={setCartel} />
+              : modulo === 'hoy' ? <Hoy c={c} irA={setModulo} dictar={dictar} />
               : modulo === 'diario' ? <Diario c={c} irA={setModulo} />
               : modulo === 'run' ? <Run c={c} irA={setModulo} />
               : modulo === 'compras' ? <Compras c={c} />
@@ -166,7 +198,7 @@ export default function App() {
               : modulo === 'audios' ? <Audios />
               : modulo === 'captura' ? <Captura cerrar={() => { setModulo('menu'); void registrarFondo(); void registrarAvisos(c).catch(() => {}) }} />
               : <Menu c={c} irA={setModulo} desvincular={desvincular} />}
-          </View>
+          </Animated.View>
           <Barra actual={modulo} irA={setModulo} />
         </EscuchaGlobal>
       )}

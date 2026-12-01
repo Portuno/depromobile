@@ -174,8 +174,8 @@ test('Mobile 1.0.1: el teclado ya no tapa lo que escribís; la ubicación va apa
   const r = fs.readFileSync('src/recorrido.ts', 'utf8')
   assert.match(r, /TaskManager\.defineTask\(TAREA/)
   assert.match(r, /foregroundService: \{ notificationTitle: 'Deprocast anota tu recorrido'/)
-  // Mobile 2.0: abajo, Hoy, Mapa, Escucha y Menú; Validar y lo demás, en el Menú.
-  assert.match(fs.readFileSync('src/modulos.ts', 'utf8'), /BARRA: Modulo\[\] = \['hoy', 'mapa', 'escucha', 'menu'\]/)
+  // Mobile 2.13: abajo, Inicio, Hoy, Mapa, Escucha y Menú; Validar y lo demás, en el Menú.
+  assert.match(fs.readFileSync('src/modulos.ts', 'utf8'), /BARRA: Modulo\[\] = \['inicio', 'hoy', 'mapa', 'escucha', 'menu'\]/)
   const app = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo
   const loc = app.plugins.find((p: any) => Array.isArray(p) && p[0] === 'expo-location')[1]
   assert.equal(loc.isAndroidBackgroundLocationEnabled, true)

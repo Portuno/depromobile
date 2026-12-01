@@ -1,5 +1,6 @@
 /**
- * El Menú (Mobile 2.0): todos los módulos a un toque, de a dos por fila, cada uno con su estado en una línea (lo que
+ * El Menú (Mobile 2.13): por tema (Mente, Cuerpo, Plata, Gente, Lugar, Teléfono), de a tres por fila.
+ * Mobile 2.0: todos los módulos a un toque, cada uno con su estado en una línea (lo que
  * importa de un vistazo: si escucha, si anota el recorrido, cuántos pasos, cuánto espera tu ok). Abajo, lo del
  * teléfono: cuándo sincronizó, lo que espera salir, y desvincular.
  */
@@ -8,7 +9,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Credenciales } from '../api'
 import { archivosEnCola, cuantoEnCola, estadoSincro, leerChat, resumenAudios } from '../almacen'
 import { useEscuchaGlobal } from '../escuchaGlobal'
-import { EN_MENU, MODULOS, type Modulo } from '../modulos'
+import { GRUPOS, MODULOS, type Modulo } from '../modulos'
 import { pasosDeHoy } from '../pasos'
 import { recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
@@ -59,25 +60,28 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
   }
   const resaltar = (m: Modulo) => (m === 'escucha' && e.activa) || (m === 'mapa' && !!x?.recorrido) || (m === 'validar' && !!x?.validar)
 
-  // De a dos por fila.
-  const filas: Modulo[][] = []
-  for (let i = 0; i < EN_MENU.length; i += 2) filas.push(EN_MENU.slice(i, i + 2))
+  // Cada tema, de a tres por fila.
+  const enFilas = (ms: Modulo[]) => { const f: Modulo[][] = []; for (let i = 0; i < ms.length; i += 3) f.push(ms.slice(i, i + 3)); return f }
 
   const actualizar = async () => { setSincronizando(true); try { await sincronizar(c) } finally { setSincronizando(false); void leer() } }
 
   return (
     <ScrollView style={{ backgroundColor: t.fondo }} contentContainerStyle={s.raiz}>
-      <Text style={[LETRA.grande, s.titulo, { color: t.texto }]}>Deprocast</Text>
-      {filas.map((fila, i) => (
-        <View key={i} style={s.fila}>
-          {fila.map((m) => (
-            <Pressable key={m} onPress={() => irA(m)} style={[s.modulo, { backgroundColor: t.panel, borderColor: resaltar(m) ? t.acento : t.linea }]} accessibilityRole="button" accessibilityLabel={`${MODULOS[m].nombre}: ${estadoDe(m)}`}>
-              <Text style={LETRA.titulo}>{MODULOS[m].icono}</Text>
-              <Text style={[LETRA.cuerpo, { color: t.texto, fontWeight: '700' }]}>{MODULOS[m].nombre}</Text>
-              <Text style={[LETRA.chica, { color: resaltar(m) ? t.acento : t.tenue }]} numberOfLines={1}>{estadoDe(m)}</Text>
-            </Pressable>
+      {GRUPOS.map((g) => (
+        <View key={g.nombre} style={s.grupo}>
+          <Text style={[LETRA.chica, s.tema, { color: t.tenue }]}>{g.nombre.toUpperCase()}</Text>
+          {enFilas(g.modulos).map((fila, i) => (
+            <View key={i} style={s.fila}>
+              {fila.map((m) => (
+                <Pressable key={m} onPress={() => irA(m)} style={({ pressed }) => [s.modulo, { backgroundColor: t.panel, borderColor: resaltar(m) ? t.acento : t.linea, transform: [{ scale: pressed ? 0.96 : 1 }] }]} accessibilityRole="button" accessibilityLabel={`${MODULOS[m].nombre}: ${estadoDe(m)}`}>
+                  <Text style={LETRA.titulo}>{MODULOS[m].icono}</Text>
+                  <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>{MODULOS[m].nombre}</Text>
+                  {resaltar(m) ? <Text style={[LETRA.chica, { color: t.acento }]} numberOfLines={1}>{estadoDe(m)}</Text> : null}
+                </Pressable>
+              ))}
+              {fila.length < 3 ? [...Array(3 - fila.length)].map((_, k) => <View key={k} style={s.hueco} />) : null}
+            </View>
           ))}
-          {fila.length === 1 ? <View style={s.hueco} /> : null}
         </View>
       ))}
 
@@ -111,9 +115,10 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
 
 const s = StyleSheet.create({
   raiz: { padding: ESP(4), gap: ESP(3) },
-  titulo: { fontWeight: '700', marginBottom: ESP(1) },
-  fila: { flexDirection: 'row', gap: ESP(3) },
-  modulo: { flex: 1, minHeight: TOQUE * 2 + ESP(4), borderWidth: 1, borderRadius: 16, padding: ESP(4), gap: ESP(1), justifyContent: 'flex-end' },
+  grupo: { gap: ESP(2) },
+  tema: { letterSpacing: 1 },
+  fila: { flexDirection: 'row', gap: ESP(2) },
+  modulo: { flex: 1, minHeight: TOQUE * 2, borderWidth: 1, borderRadius: 16, padding: ESP(3), gap: ESP(1), alignItems: 'center', justifyContent: 'center' },
   hueco: { flex: 1 },
   seccion: { marginTop: ESP(4), letterSpacing: 1 },
   caja: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
