@@ -226,4 +226,26 @@ export const traerPieza = (c: Credenciales, id: number) => pedir<{ id: number; t
 export type Ficha = { id: number; nombre: string; nivel: number | null; importancia: number | null; ultimoContacto: string | null; diasSinContacto: number | null; cadaDias: number | null; vinculo: string | null }
 export const traerGente = (c: Credenciales) => pedir<{ toca: Ficha[]; importantes: Ficha[] }>(c, 'gente')
 export type Ejercicio = { id: string; nombre: string; intencion: string; descripcion: string; fases: { tipo: 'inhalar' | 'retener' | 'exhalar' | 'sostener'; seg: number }[]; ciclos: number | null; minutos: number | null; segundos: number }
+// El gasto de IA (Mobile 2.9): el registro y el control. Van directo (no por la cola): pausar tiene que ser ya.
+export type CategoriaGasto = 'chat' | 'directo' | 'liga' | 'fondo' | 'taller'
+export type ModoGasto = 'pausa' | 'normal' | 'potente'
+export type CategoriaDeGasto = { id: CategoriaGasto; nombre: string; modo: ModoGasto; hasta: number | null; auto: boolean; creditosHoy: number; creditosMes: number; llamadasHoy: number }
+export type LlamadaDeGasto = { en: number; uso: string; categoria: CategoriaGasto; modelo: string; motor: string; entrada: number | null; cache: number | null; salida: number | null; creditos: number | null; ms: number | null; ok: boolean }
+export type Gasto = {
+  en: number
+  saldo: { mes: string; gastado: number; limite: number | null; queda: number | null; pct: number | null; ritmoDia: number; seAcaba: string | null; alcanza: boolean | null }
+  autopausa: number | null
+  hoy: { creditos: number; llamadas: number; tokens: number; cachePct: number | null }
+  categorias: CategoriaDeGasto[]
+  horas: { hora: string; creditos: number; llamadas: number }[]
+  usos: { uso: string; categoria: CategoriaGasto; creditos: number; llamadas: number }[]
+  otros: { proveedor: string; usos: number; tokens: number | null }[]
+  ultimas: LlamadaDeGasto[]
+}
+export const traerGasto = (c: Credenciales, categoria?: CategoriaGasto | null) => pedir<Gasto>(c, `gasto?n=40${categoria ? `&categoria=${categoria}` : ''}`)
+export const fijarModoGasto = (c: Credenciales, categoria: CategoriaGasto | 'todo', modo: ModoGasto, hasta?: number | null) =>
+  pedir<{ categorias: CategoriaDeGasto[] }>(c, 'gasto/modo', { method: 'POST', body: JSON.stringify({ categoria, modo, hasta: hasta ?? null }) })
+export const ajustesGasto = (c: Credenciales, b: { limite?: number | null; autopausa?: number | null }) =>
+  pedir<{ limite: number | null; autopausa: number | null }>(c, 'gasto/ajustes', { method: 'POST', body: JSON.stringify(b) })
+
 export const traerRespirar = (c: Credenciales) => pedir<{ ejercicios: Ejercicio[]; resumen: unknown }>(c, 'respirar')
