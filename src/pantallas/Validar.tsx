@@ -1,6 +1,9 @@
 /**
  * Validar en 5 minutos: lo que espera tu ok, de a una tarjeta. Deslizá a la derecha para sí y a la izquierda para no
  * (un gesto marcado: no hay deshacer), o usá los botones; «Después» la deja para otra tanda. Tandas de 12.
+ * Mobile 2.11: sin «Después»; «Comentar» deja una nota que nombra personas, proyectos o lo que sea (@Ana, #Huerta: se
+ * sugieren al escribir) y queda vinculada; las casi iguales vienen con la tarjeta («×N parecidas») y, si querés, se
+ * responden juntas. Sin vibraciones.
  * Mobile 2.10: por defecto «Variado» (mezcla tipos, no repite lo que viste en las últimas 12 horas ni junta dos casi iguales).
  *
  * Mobile 2.7: arriba, «Filtros» abre un menú para elegir qué tipos ver (uno o varios: lo que soñó, lo que anotó de vos,
@@ -8,11 +11,12 @@
  * exporta todo: lo ya cribado (con lo que se mostró y qué respondiste) y lo que falta, en un archivo para compartir.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
-import { responderTarjeta, traerExportacion, traerTanda, type Credenciales, type FiltroTanda, type OrdenTanda, type Tanda, type Tarjeta } from '../api'
-import { fijarAjuste, leerAjuste } from '../almacen'
+import { buscarEntidades, responderTarjeta, traerExportacion, traerTanda, type Credenciales, type FiltroTanda, type OrdenTanda, type Tanda, type Tarjeta } from '../api'
+import { encolarEvento, fijarAjuste, leerAjuste } from '../almacen'
+import { sincronizar } from '../sincronizar'
 import { cierreDeTanda, decidirDeslizar } from '../logica/validar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 
@@ -35,6 +39,12 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
   const [respondidas, setRespondidas] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [mandando, setMandando] = useState(false)
+  // Mobile 2.11: responder también las parecidas (por defecto sí), verlas, y comentar.
+  const [juntas, setJuntas] = useState(true)
+  const [verParecidas, setVerParecidas] = useState(false)
+  const [comentando, setComentando] = useState(false)
+  const juntasRef = useRef(true)
+  juntasRef.current = juntas
   const pos = useRef(new Animated.ValueXY()).current
   const actual = useRef<{ tarjeta: Tarjeta | null; mandando: boolean }>({ tarjeta: null, mandando: false })
 
@@ -64,7 +74,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
   actual.current.tarjeta = tarjeta
   actual.current.mandando = mandando
 
-  const siguiente = useCallback(() => { pos.setValue({ x: 0, y: 0 }); setI((x) => x + 1) }, [pos])
+  const siguiente = useCallback(() => { pos.setValue({ x: 0, y: 0 }); setI((x) => x + 1); setJuntas(true) }, [pos])
 
   const responder = useCallback(async (accion: 'aceptar' | 'descartar' | null) => {
     const x = actual.current.tarjeta
@@ -72,10 +82,10 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
     if (!accion) return siguiente()
     setMandando(true)
     try {
-      await responderTarjeta(c, x, accion)
-      Vibration.vibrate(12)
-      setRespondidas((n) => n + 1)
-      setQuedan((n) => { const q = Math.max(0, n - 1); alCambiar?.(q); return q })
+      const otras = juntasRef.current ? (x.parecidas ?? []).map((p) => p.id) : []
+      await responderTarjeta(c, x, accion, otras)
+      setRespondidas((n) => n + 1 + otras.length)
+      setQuedan((n) => { const q = Math.max(0, n - 1 - otras.length); alCambiar?.(q); return q })
       siguiente()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -140,21 +150,94 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
         <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]} numberOfLines={1}>{tarjeta.grupo}{cuando(tarjeta.en) ? ` · ${cuando(tarjeta.en)}` : ''}</Text>
         <Text style={[LETRA.titulo, { color: t.texto }]} numberOfLines={7}>{tarjeta.texto}</Text>
         {tarjeta.sub ? <Text style={[LETRA.cuerpo, { color: t.tenue }]} numberOfLines={6}>{tarjeta.sub}</Text> : null}
+        {tarjeta.parecidas?.length ? (
+          <View style={s.parecidas}>
+            <Pressable onPress={() => setVerParecidas(true)} style={[s.chip, { borderColor: t.acento }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel={`Ver las ${tarjeta.parecidas.length} parecidas`}>
+              <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>×{tarjeta.parecidas.length} parecidas</Text>
+            </Pressable>
+            <Pressable onPress={() => setJuntas((v) => !v)} style={[s.chip, { borderColor: t.linea, backgroundColor: juntas ? t.acento : 'transparent' }]} hitSlop={AREA_EXTRA} accessibilityRole="checkbox" accessibilityState={{ checked: juntas }}>
+              <Text style={[LETRA.chica, { color: juntas ? t.sobreAcento : t.texto, fontWeight: '700' }]}>{juntas ? '✓ Responder juntas' : 'Solo esta'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </Animated.View>
       {error ? <Text style={[LETRA.chica, { color: t.mal }]}>{error}</Text> : null}
       <View style={s.botones}>
         <Pressable disabled={mandando} onPress={() => volar('descartar')} style={[s.boton, { borderColor: t.mal, borderWidth: 1 }]} accessibilityRole="button" accessibilityLabel={`No: ${tarjeta.no}`}>
           <Text style={[LETRA.cuerpo, { color: t.mal, fontWeight: '700' }]} numberOfLines={1}>✕ {tarjeta.no}</Text>
         </Pressable>
-        <Pressable disabled={mandando} onPress={() => void responder(null)} style={[s.boton, { borderColor: t.linea, borderWidth: 1 }]} accessibilityRole="button">
-          <Text style={[LETRA.cuerpo, { color: t.tenue }]}>Después</Text>
+        <Pressable disabled={mandando} onPress={() => setComentando(true)} style={[s.boton, { borderColor: t.linea, borderWidth: 1 }]} accessibilityRole="button" accessibilityLabel="Comentar">
+          <Text style={[LETRA.cuerpo, { color: t.texto }]}>💬 Comentar</Text>
         </Pressable>
         <Pressable disabled={mandando} onPress={() => volar('aceptar')} style={[s.boton, { backgroundColor: t.ok }]} accessibilityRole="button" accessibilityLabel={`Sí: ${tarjeta.si}`}>
           <Text style={[LETRA.cuerpo, { color: t.sobreAcento, fontWeight: '700' }]} numberOfLines={1}>✓ {tarjeta.si}</Text>
         </Pressable>
       </View>
       {menu}
+      <Comentar c={c} tarjeta={comentando ? tarjeta : null} cerrar={() => setComentando(false)} />
+      <Modal visible={verParecidas} transparent animationType="slide" onRequestClose={() => setVerParecidas(false)}>
+        <Pressable style={s.velo} onPress={() => setVerParecidas(false)} />
+        <View style={[s.hoja, { backgroundColor: t.panel, borderColor: t.linea }]}>
+          <Text style={[LETRA.chica, s.sub, { color: t.tenue }]}>PARECIDAS · {juntas ? 'SE RESPONDEN JUNTAS' : 'SE RESPONDE SOLO LA TARJETA'}</Text>
+          <ScrollView contentContainerStyle={{ gap: ESP(2), paddingTop: ESP(2) }}>
+            {tarjeta.parecidas?.map((p) => <Text key={String(p.id)} style={[LETRA.cuerpo, { color: t.texto }]}>· {p.texto}</Text>)}
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
+  )
+}
+
+/**
+ * Comentar una tarjeta: el texto, con sugerencias al escribir @ o # (personas, proyectos, empresas, lugares…); lo
+ * elegido queda vinculado. Se guarda sin red (cola) y no responde la tarjeta: después va el sí o el no.
+ */
+function Comentar({ c, tarjeta, cerrar }: { c: Credenciales; tarjeta: Tarjeta | null; cerrar: () => void }) {
+  const t = useTema()
+  const [texto, setTexto] = useState('')
+  const [elegidas, setElegidas] = useState<{ id: number; nombre: string }[]>([])
+  const [sugeridas, setSugeridas] = useState<{ id: number; tipo: string; nombre: string }[]>([])
+  useEffect(() => { if (tarjeta) { setTexto(''); setElegidas([]); setSugeridas([]) } }, [tarjeta])
+  // La palabra que se está escribiendo, si empieza con @ o #.
+  const m = /(?:^|\s)([@#])([^\s@#]{2,})$/.exec(texto)
+  const consulta = m ? m[2].replace(/_/g, ' ') : ''
+  useEffect(() => {
+    if (consulta.length < 2) { setSugeridas([]); return }
+    const x = setTimeout(() => { void buscarEntidades(c, consulta).then((r) => setSugeridas(r.entidades.slice(0, 6))).catch(() => {}) }, 250)
+    return () => clearTimeout(x)
+  }, [consulta, c])
+  const elegir = (e: { id: number; nombre: string }) => {
+    setTexto((x) => x.replace(/([@#])[^\s@#]{2,}$/, (_, signo) => `${signo}${e.nombre.replace(/\s+/g, '_')} `))
+    setElegidas((xs) => (xs.some((y) => y.id === e.id) ? xs : [...xs, e]))
+    setSugeridas([])
+  }
+  const guardar = async () => {
+    if (!tarjeta || !texto.trim()) return
+    await encolarEvento('validar/comentario', { tipo: tarjeta.tipo, id: tarjeta.id, texto: texto.trim(), sobre: tarjeta.texto, entidades: elegidas.map((e) => e.id) })
+    void sincronizar(c)
+    cerrar()
+  }
+  return (
+    <Modal visible={!!tarjeta} transparent animationType="slide" onRequestClose={cerrar}>
+      <Pressable style={s.velo} onPress={cerrar} />
+      <View style={[s.hoja, { backgroundColor: t.panel, borderColor: t.linea, gap: ESP(3) }]}>
+        <Text style={[LETRA.chica, { color: t.tenue }]} numberOfLines={2}>Sobre: {tarjeta?.texto}</Text>
+        <TextInput value={texto} onChangeText={setTexto} placeholder="Tu comentario… (@persona, #proyecto)" placeholderTextColor={t.tenue} multiline autoFocus style={[LETRA.cuerpo, s.campo, { color: t.texto, borderColor: t.linea }]} />
+        {sugeridas.length ? (
+          <View style={s.chips}>
+            {sugeridas.map((e) => (
+              <Pressable key={e.id} onPress={() => elegir(e)} style={[s.chip, { borderColor: t.acento }]} hitSlop={AREA_EXTRA} accessibilityRole="button">
+                <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>{e.nombre} · {e.tipo}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {elegidas.length ? <Text style={[LETRA.chica, { color: t.tenue }]}>Vinculado a: {elegidas.map((e) => e.nombre).join(', ')}</Text> : null}
+        <Pressable onPress={guardar} style={[s.boton, { backgroundColor: texto.trim() ? t.acento : t.linea, flex: 0 }]} accessibilityRole="button">
+          <Text style={[LETRA.cuerpo, { color: texto.trim() ? t.sobreAcento : t.tenue, fontWeight: '700' }]}>Guardar comentario</Text>
+        </Pressable>
+      </View>
+    </Modal>
   )
 }
 
@@ -237,4 +320,6 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2) },
   chip: { minHeight: TOQUE - ESP(2), justifyContent: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3) },
   enlace: { minHeight: TOQUE, justifyContent: 'center' },
+  parecidas: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2), marginTop: ESP(2) },
+  campo: { minHeight: TOQUE * 2, maxHeight: 200, borderWidth: 1, borderRadius: 12, padding: ESP(3), textAlignVertical: 'top' },
 })

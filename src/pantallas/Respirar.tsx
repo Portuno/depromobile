@@ -1,10 +1,9 @@
 /**
  * Respirar (Mobile 2.8): los ejercicios de Meditación en el teléfono. Elegís uno (caja, 4-7-8, coherencia, los tuyos) y
- * un círculo te marca el ritmo: crece al inhalar, se queda al retener, baja al exhalar. Cada cambio de fase vibra
- * (podés cerrar los ojos). Al terminar, cómo quedaste (mejor, igual, peor) y queda anotada la sesión.
+ * un círculo te marca el ritmo: crece al inhalar, se queda al retener, baja al exhalar (sin vibraciones, Mobile 2.11). Al terminar, cómo quedaste (mejor, igual, peor) y queda anotada la sesión.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native'
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useKeepAwake } from 'expo-keep-awake'
 import { traerRespirar, type Credenciales, type Ejercicio } from '../api'
 import { encolarEvento, fijarAjuste, leerAjuste } from '../almacen'
@@ -56,9 +55,9 @@ function Sesion({ c, e, salir }: { c: Credenciales; e: Ejercicio; salir: (mensaj
       setSeg(s)
       const f = faseEn(e.fases, total, s)
       const clave = `${f.ciclo}-${f.fase.tipo}`
-      if (clave !== faseAntes.current) { faseAntes.current = clave; Vibration.vibrate(f.fase.tipo === 'inhalar' ? 40 : 20) }
+      if (clave !== faseAntes.current) faseAntes.current = clave
       Animated.timing(tam, { toValue: escala(f.fase, f.avance), duration: 100, useNativeDriver: true }).start()
-      if (f.terminado) { clearInterval(x); setFin(true); Vibration.vibrate([0, 60, 80, 60]) }
+      if (f.terminado) { clearInterval(x); setFin(true) }
     }, 100)
     return () => clearInterval(x)
   }, [e, total, tam])
