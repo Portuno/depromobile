@@ -9,17 +9,28 @@
  * - Arriba, nada más que lo necesario: el error de conexión (si hay), lo que espera tu ok y la charla en vivo si está
  *   prendida. Los pasos y el uso del teléfono se fueron a Actividad.
  * - En la caja: 📎 para fotos y videos, y 🎙 para charlar en vivo (hablás y te contesto en voz) cuando no escribiste nada.
+ *
+ * Mobile 2.12 (conversar de primera):
+ * - Las respuestas con formato (markdown.tsx): títulos, listas, negritas, tablas, código y links que se tocan; el
+ *   borrador de Gmail y los documentos de Drive como ficha que abre la app de Google; las fuentes de una investigación
+ *   como chips.
+ * - Mantener apretado 🎙 graba un audio, como en WhatsApp: al soltar se manda (Mastropiero lo lee como un mensaje). Un
+ *   toque sigue siendo la charla en vivo.
+ * - Con la caja vacía y el teclado abierto, los pedidos rápidos: Doc, Mail, Investigar.
  */
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio'
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
 import { useAltoTeclado } from '../teclado'
 import { cabeceraDe, urlAdjunto, type Credenciales } from '../api'
-import { archivosEnCola, encolar, estadoSincro, leerChat, type ArchivoEnCola, type EstadoSincro, type MensajeLocal } from '../almacen'
+import { archivosEnCola, encolar, encolarVoz, estadoSincro, leerChat, type ArchivoEnCola, type EstadoSincro, type MensajeLocal } from '../almacen'
 import { elegirArchivos } from '../archivos'
 import { iconoArchivo, partesDe } from '../logica/adjuntos'
+import { PEDIDOS } from '../logica/markdown'
+import { Markdown } from '../markdown'
 import { alCambiar, sincronizar } from '../sincronizar'
 import { VIEJO_MS } from '../logica/sincro'
 import type { Modulo } from '../modulos'
@@ -67,6 +78,14 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
   const [run, setRun] = useState<RunTelefono | null>(null)
   useEffect(() => { void runGuardada().then(setRun); return alCambiarRun(setRun) }, [])
   const lista = useRef<FlatList<MensajeLocal>>(null)
+  const entrada = useRef<ComponentRef<typeof TextInput>>(null)
+  const [enfocada, setEnfocada] = useState(false)
+  // Mobile 2.12: el audio de mantener apretado 🎙 (m4a, en el teléfono hasta que sube; después queda en Audios).
+  const grabadora = useAudioRecorder(RecordingPresets.HIGH_QUALITY)
+  const nota = useRef<{ inicio: number; listo: Promise<boolean> } | null>(null)
+  const [grabando, setGrabando] = useState<number | null>(null)
+  const [ahora, setAhora] = useState(Date.now())
+  useEffect(() => { if (grabando == null) return; const x = setInterval(() => setAhora(Date.now()), 250); return () => clearInterval(x) }, [grabando])
   // El teclado (1.0.1): la pantalla le deja su lugar abajo, así lo que escribís queda a la vista.
   const teclado = useAltoTeclado()
   const bordes = useSafeAreaInsets()
@@ -100,6 +119,36 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
     if (!x) return
     setTexto('')
     await encolar(x)
+    await pintar()
+    void sincronizar(c)
+  }
+
+  const empezarNota = () => {
+    if (escucha.activa || nota.current) return
+    const inicio = Date.now()
+    const listo = (async () => {
+      const p = await requestRecordingPermissionsAsync()
+      if (!p.granted) { Alert.alert('Micrófono', 'Deprocast necesita el micrófono para grabar el audio.'); return false }
+      await setAudioModeAsync({ allowsRecording: true })
+      await grabadora.prepareToRecordAsync()
+      grabadora.record()
+      return true
+    })().catch(() => false)
+    nota.current = { inicio, listo }
+    setGrabando(inicio)
+  }
+  const soltarNota = async () => {
+    const n = nota.current
+    if (!n) return
+    nota.current = null
+    setGrabando(null)
+    if (!(await n.listo)) return
+    await grabadora.stop().catch(() => {})
+    const uri = grabadora.uri
+    const fin = Date.now()
+    // Menos de un segundo es un toque que se estiró: no se manda.
+    if (!uri || fin - n.inicio < 1000) return
+    await encolarVoz(uri, { modo: 'dictado', nota: true, nombre: 'audio.m4a', inicio: n.inicio, fin, caminando: false, id: `audio-${n.inicio}` })
     await pintar()
     void sincronizar(c)
   }
@@ -185,6 +234,20 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
         }
         renderItem={({ item }) => <Burbuja m={item} c={c} verFoto={setFoto} abrir={abrir} />}
       />
+      {grabando != null ? (
+        <View style={[s.franja, { borderColor: t.linea }]}>
+          <Text style={[LETRA.chica, { color: t.mal, fontWeight: '700', flex: 1 }]}>● {Math.max(0, Math.floor((ahora - grabando) / 1000))} s · soltá para mandar</Text>
+        </View>
+      ) : null}
+      {enfocada && !texto ? (
+        <View style={s.pedidos}>
+          {PEDIDOS.map((p) => (
+            <Pressable key={p.nombre} onPress={() => { setTexto(p.frase); entrada.current?.focus() }} style={[s.pedido, { borderColor: t.linea, backgroundColor: t.panel }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel={p.frase.trim()}>
+              <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]}>{p.icono} {p.nombre}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {subiendo.length ? (
         <View style={s.subiendo}>
           {subiendo.slice(0, 6).map((a) => (
@@ -199,14 +262,14 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
         <Pressable onPress={adjuntar} style={s.icono} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Mandar fotos o videos">
           <Text style={[LETRA.titulo, { color: t.acento }]}>📎</Text>
         </Pressable>
-        <TextInput style={[s.entrada, { color: t.texto }]} value={texto} onChangeText={setTexto} placeholder="Escribile a Mastropiero…" placeholderTextColor={t.tenue} multiline keyboardAppearance={t.fondo === '#0f1012' ? 'dark' : 'light'} />
+        <TextInput ref={entrada} onFocus={() => setEnfocada(true)} onBlur={() => setEnfocada(false)} style={[s.entrada, { color: t.texto }]} value={texto} onChangeText={setTexto} placeholder="Escribile a Mastropiero…" placeholderTextColor={t.tenue} multiline keyboardAppearance={t.fondo === '#0f1012' ? 'dark' : 'light'} />
         {texto.trim() ? (
           <Pressable onPress={mandar} style={[s.enviar, { backgroundColor: t.acento }]} accessibilityRole="button" accessibilityLabel="Enviar">
             <Text style={[LETRA.titulo, { color: t.sobreAcento, fontWeight: '700' }]}>↑</Text>
           </Pressable>
         ) : (
-          <Pressable onPress={charlar} style={[s.enviar, { backgroundColor: escucha.activa ? t.mal : t.fondo, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel={escucha.activa ? 'Dejar de charlar en vivo' : 'Charlar en vivo'}>
-            <Text style={[LETRA.titulo, { color: escucha.activa ? t.sobreAcento : t.acento }]}>{escucha.activa ? '■' : '🎙'}</Text>
+          <Pressable onPress={() => { if (!nota.current) void charlar() }} onLongPress={empezarNota} onPressOut={() => void soltarNota()} delayLongPress={250} style={[s.enviar, { backgroundColor: escucha.activa || grabando != null ? t.mal : t.fondo, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel={escucha.activa ? 'Dejar de charlar en vivo' : 'Charlar en vivo (mantené apretado para grabar un audio)'}>
+            <Text style={[LETRA.titulo, { color: escucha.activa || grabando != null ? t.sobreAcento : t.acento }]}>{escucha.activa ? '■' : grabando != null ? '●' : '🎙'}</Text>
           </Pressable>
         )}
       </View>
@@ -225,7 +288,7 @@ const Burbuja = memo(function Burbuja({ m, c, verFoto, abrir }: { m: MensajeLoca
   return (
     <View style={[s.burbuja, mia ? [s.mia, { backgroundColor: t.acento }] : [s.suya, { backgroundColor: t.panel, borderColor: t.linea }]]}>
       {partes.map((p, i) => p.tipo === 'texto' ? (
-        <Text key={i} style={[LETRA.cuerpo, { color }]} selectable>{p.texto}</Text>
+        mia ? <Text key={i} style={[LETRA.cuerpo, { color }]} selectable>{p.texto}</Text> : <Markdown key={i} texto={p.texto} color={color} />
       ) : p.tipo === 'imagen' ? (
         <Pressable key={i} onPress={() => verFoto(p)} style={s.foto} accessibilityRole="imagebutton" accessibilityLabel={p.descripcion || 'Imagen adjunta'}>
           <Image source={{ uri: urlAdjunto(c, p.archivo, 640), headers: cabeceraDe(c) }} style={[s.imagen, { width: ancho, backgroundColor: t.linea }]} resizeMode="cover" />
@@ -276,6 +339,8 @@ const s = StyleSheet.create({
   foto: { minHeight: TOQUE, borderRadius: 12, overflow: 'hidden' },
   imagen: { height: 200, borderRadius: 12 },
   ficha: { minHeight: TOQUE, flexDirection: 'row', alignItems: 'center', gap: ESP(3), borderWidth: 1, borderRadius: 12, padding: ESP(3) },
+  pedidos: { flexDirection: 'row', gap: ESP(2), paddingHorizontal: ESP(3), paddingTop: ESP(2) },
+  pedido: { borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), paddingVertical: ESP(2) },
   subiendo: { flexDirection: 'row', alignItems: 'center', gap: ESP(2), paddingHorizontal: ESP(3), paddingTop: ESP(2) },
   mini: { width: 44, height: 44, borderRadius: 8, borderWidth: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', opacity: 0.7 },
   miniImagen: { width: '100%', height: '100%' },
