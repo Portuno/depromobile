@@ -1,0 +1,68 @@
+# Plan de la app móvil (desde las 36 preguntas, 2026-12-01)
+
+## Qué tiene que ser
+- **El acceso rápido a Deprocast.** Cada vez que agarra el celu (subte, oficina mientras la compu piensa, la cama), ir a
+  Deprocast antes que a otra cosa. Meta: que el 80 % de las veces que abre el celu sea WhatsApp o Deprocast.
+- **Tres cosas por igual:** control remoto de Deprocast, diario y captura de su vida, y compañero (Mastropiero, que vive
+  en otro repo: acá solo se construye la app y se conecta; su comportamiento no se decide acá).
+- **Lo que tiene que hacer increíble:** conversar con él, entenderlo, generar documentos, borradores de correo e
+  investigar. Es decir: el chat (Hoy) tiene que ser excelente.
+- **Sin:** experiencia/XP/niveles, sonidos ni vibraciones (por ahora), widgets (por ahora), notificaciones de validar,
+  la escucha prendida sola (se prende a mano), meta diaria de validación, pausa de captura.
+- **Sí:** animaciones, gestos, módulos que inviten a usarla y con sentido, métricas exportables, todo lo exportado va a su
+  Drive, oscuro siempre + temas para elegir.
+
+## Etapas (cada una se publica sola; lo que necesita APK va al final de la etapa)
+
+### 1. Arreglar lo que molesta (OTA + 1 APK)
+- **Mapa usable.** Hoy es un WebView con Leaflet que baja todo por internet: lento, se recarga, no anda bien. Pasar a un
+  mapa nativo (MapLibre, con caché de mosaicos) → **APK**. Antes, medir qué falla exactamente.
+- **Validar.**
+  - Sacar «Después».
+  - Agregar **Comentar**: una nota a la tarjeta que puede nombrar entidades, personas y proyectos
+    (`@Ana`, `#proyecto`), y queda vinculada.
+  - **Revisión del fondo:** juntar las casi iguales en una sola tarjeta («×N parecidas»); respondés una vez y vale para
+    todas, o las abrís. Así hay «algo que validar» y no 40.000 variantes de lo mismo.
+- **Sacar vibraciones** (Validar, Respirar).
+
+### 2. Inicio nuevo: tablero + menú (OTA)
+- Al abrir: un **tablero** con lo que importa y botones directos.
+  - **Lo de ahora:** la banda de la run, el próximo evento del calendario, correos sin leer y lo que está sonando.
+  - **Lo pendiente:** cuánto espera en Validar y el estado de las conexiones.
+- **Menú agrupado por tema:** Cuerpo, Plata, Gente, Mente, Lugar y Teléfono.
+- **Gestos:**
+  - deslizar entre los módulos de abajo;
+  - mantener apretada una tarjeta del tablero para su acción rápida (anotar gasto, dictar, sumar a compras).
+- **Animaciones:** transiciones entre módulos, tarjetas que entran y el progreso que se llena.
+
+### 3. Módulos nuevos que pidió (OTA, con rutas nuevas en el servidor)
+- **Calendario:** la agenda (hoy, la semana), crear un evento rápido y ver el detalle.
+- **Correo:** bandeja (lo importante primero), leer, y los borradores que arma Mastropiero para aprobar o editar.
+- **Música:** lo que suena, lo que escuchaste hoy y la semana, tu gusto (de las escuchas del teléfono, Spotify y YouTube).
+- **Conexiones:** Google, Drive, Gmail, Telegram, WhatsApp, Spotify… cuáles andan, cuáles hay que reconectar.
+
+### 4. Conversar (Hoy) de primera (OTA)
+- **Respuestas con formato:** Markdown, listas, links, tablas.
+- **Documentos que genera:** se abren adentro de la app y se guardan en Drive.
+- **Borradores de correo:** como tarjeta con «Abrir en Gmail» o «Editar».
+- **Investigaciones:** con fuentes que se tocan.
+- **Mandar audio:** mantener apretado el micrófono, como en WhatsApp (además de la charla en vivo).
+- **Pedidos rápidos:** «armame un doc de…», «redactá un mail a…», «investigá…».
+
+### 5. Temas (OTA)
+- **Ajustes → Tema:**
+  - **Deprocast:** el actual.
+  - **General romano:** púrpura imperial y oro, mármol, letras capitales tipo inscripción (Cinzel), laureles en los títulos.
+  - **Frutiger Aero:** cielo y agua, brillos y vidrio, degradados aqua y verde, una sans humanista parecida a Frutiger
+    (Frutiger es paga: una libre parecida).
+- La colorimetría sale de un solo lugar (tema.ts): un tema nuevo es un archivo.
+
+### 6. Métricas y exportar a Drive (OTA)
+- **Métricas de la app:** cuántas veces la abrís, qué módulos usás, cuánto tiempo, las rachas como dato.
+- **Exportar a tu Drive** (no al compartir del teléfono): métricas, lo cribado y lo que falta, el Diario del día.
+- **Qué hacés en el celu fuera de Deprocast:** apps (ya se capta) y sitios. Android no da el historial del navegador;
+  opciones: un servicio de accesibilidad (ve las URLs, intrusivo, **APK**) o compartir a mano. Decidir.
+
+## Orden sugerido
+1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
+nueva y los módulos; temas y métricas al final.
