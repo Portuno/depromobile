@@ -1,6 +1,7 @@
 /**
  * Validar en 5 minutos: lo que espera tu ok, de a una tarjeta. Deslizá a la derecha para sí y a la izquierda para no
- * (un gesto marcado: no hay deshacer), o usá los botones; «Después» la deja para otra tanda. Tandas de 10.
+ * (un gesto marcado: no hay deshacer), o usá los botones; «Después» la deja para otra tanda. Tandas de 12.
+ * Mobile 2.10: por defecto «Variado» (mezcla tipos, no repite lo que viste en las últimas 12 horas ni junta dos casi iguales).
  *
  * Mobile 2.7: arriba, «Filtros» abre un menú para elegir qué tipos ver (uno o varios: lo que soñó, lo que anotó de vos,
  * montos…) y el orden (lo que más pesa, lo más nuevo, lo más viejo o al azar); queda guardado. Desde ahí también se
@@ -16,10 +17,11 @@ import { cierreDeTanda, decidirDeslizar } from '../logica/validar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 
 const ORDENES: { clave: OrdenTanda; nombre: string }[] = [
-  { clave: 'peso', nombre: 'Lo que más pesa' }, { clave: 'nuevo', nombre: 'Más nuevo' }, { clave: 'viejo', nombre: 'Más viejo' }, { clave: 'azar', nombre: 'Al azar' },
+  { clave: 'variado', nombre: 'Variado' }, { clave: 'peso', nombre: 'Lo que más pesa' }, { clave: 'nuevo', nombre: 'Más nuevo' }, { clave: 'viejo', nombre: 'Más viejo' }, { clave: 'azar', nombre: 'Al azar' },
 ]
-const FILTRO_INICIAL: FiltroTanda = { tipos: [], orden: 'peso' }
-const CLAVE = 'validar_filtro'
+const FILTRO_INICIAL: FiltroTanda = { tipos: [], orden: 'variado' }
+// Otra clave (2.10): así el orden por defecto pasa a «Variado» aunque hubieras guardado otro.
+const CLAVE = 'validar_filtro2'
 const cuando = (t: number | null | undefined) => (t ? new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: '2-digit' }) : null)
 
 export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan: number) => void }) {
@@ -44,7 +46,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
     setError(null)
     setTanda(null)
     try {
-      const r = await traerTanda(c, 10, filtro)
+      const r = await traerTanda(c, 12, filtro)
       setTanda(r.tarjetas)
       setTipos(r.tipos ?? [])
       const q = filtro.tipos.length && r.filtrado != null ? r.filtrado : r.total
@@ -100,7 +102,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
   const cabecera = (
     <View style={s.cabecera}>
       <Text style={[LETRA.chica, { color: t.tenue, flex: 1 }]} numberOfLines={1}>{tarjeta ? `${i + 1} de ${tanda!.length} · ` : ''}quedan {quedan.toLocaleString('es-AR')}</Text>
-      <Pressable onPress={() => setVerFiltros(true)} style={[s.filtros, { borderColor: filtro && (filtro.tipos.length || filtro.orden !== 'peso') ? t.acento : t.linea }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Filtros y orden">
+      <Pressable onPress={() => setVerFiltros(true)} style={[s.filtros, { borderColor: filtro && (filtro.tipos.length || filtro.orden !== 'variado') ? t.acento : t.linea }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Filtros y orden">
         <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>⚙ {nombreFiltro}</Text>
       </Pressable>
     </View>

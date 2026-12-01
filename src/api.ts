@@ -148,10 +148,10 @@ export const mandarAvisosPago = (c: Credenciales, avisos: { paquete: string; app
 // Validar en 5 minutos: la tanda de tarjetas (lo que más pesa de «Para validar») y el sí o no de cada una.
 export type Tarjeta = { tipo: string; id: number | string; grupo: string; texto: string; sub: string | null; si: string; no: string; en?: number | null }
 /** Mobile 2.7: filtrar por tipo (vacío = todos) y ordenar (lo que más pesa, lo más nuevo, lo más viejo o al azar). */
-export type OrdenTanda = 'peso' | 'nuevo' | 'viejo' | 'azar'
+export type OrdenTanda = 'variado' | 'peso' | 'nuevo' | 'viejo' | 'azar'
 export type FiltroTanda = { tipos: string[]; orden: OrdenTanda }
 export type Tanda = { total: number; filtrado?: number; tipos?: { tipo: string; nombre: string; n: number }[]; orden?: OrdenTanda; tarjetas: Tarjeta[] }
-export const traerTanda = (c: Credenciales, n = 10, f?: FiltroTanda) => pedir<Tanda>(c, `validar?n=${n}${f?.tipos.length ? `&tipos=${encodeURIComponent(f.tipos.join(','))}` : ''}${f ? `&orden=${f.orden}` : ''}`)
+export const traerTanda = (c: Credenciales, n = 12, f?: FiltroTanda) => pedir<Tanda>(c, `validar?n=${n}${f?.tipos.length ? `&tipos=${encodeURIComponent(f.tipos.join(','))}` : ''}${f ? `&orden=${f.orden}` : ''}`)
 /** Va con lo que se mostró (el texto de la tarjeta), para el registro de lo validado. */
 export const responderTarjeta = (c: Credenciales, t: Pick<Tarjeta, 'tipo' | 'id'> & Partial<Pick<Tarjeta, 'texto' | 'sub'>>, accion: 'aceptar' | 'descartar') => pedir<{ ok: true }>(c, 'validar', { method: 'POST', body: JSON.stringify({ tipo: t.tipo, id: t.id, accion, texto: t.texto ?? null, sub: t.sub ?? null }) })
 /** Lo cribado y lo que falta, para exportar (Mobile 2.7). */
