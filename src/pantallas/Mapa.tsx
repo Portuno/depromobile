@@ -1,23 +1,21 @@
 /**
- * El Mapa (Mobile 2.0): el mapa ocupa toda la pantalla y lo demás flota encima.
+ * El Mapa (Mobile 2.12, nativo): MapLibre con los mosaicos vectoriales de OpenFreeMap (oscuro, sin cuentas ni claves)
+ * y su caché en el teléfono. Antes era un WebView con Leaflet que bajaba todo de nuevo y andaba trabado.
  * - Arriba: el recorrido (un toque lo prende o apaga) y el rango (Hoy, Ayer, 7 días, 30 días).
- * - El trazo se pinta por ritmo de pasos (logica/mapa.ts): los pasos que contó el teléfono, hora por hora, se ubican en
- *   los tramos que ibas a pie; así se ve DÓNDE caminaste (más fuerte = paso más firme; punteado = sin pasos: quieto o
+ * - El trazo se pinta por ritmo de pasos (logica/mapa.ts): más fuerte = paso más firme; punteado = sin pasos (quieto o
  *   en un vehículo). Si hubo pasos sin recorrido, lo dice y cómo arreglarlo.
- * - Mantener apretado el mapa marca un lugar (casa, trabajo, una empresa, un destino…); los lugares donde parás seguido
- *   y no tienen nombre aparecen como círculos punteados: tocalos para nombrarlos.
+ * - Mantener apretado el mapa marca un lugar (casa, trabajo, una empresa…); los frecuentes sin nombre son círculos
+ *   punteados: tocalos para nombrarlos. Los nombres aparecen al acercarte.
  * - Abajo, la línea del día: paradas y trayectos con su hora, distancia y pasos. Tocá uno y el mapa va ahí.
- * La página del mapa se carga una sola vez; los datos se le pasan después (antes se recargaba entera cada minuto y
- * perdías el zoom).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
-import { WebView, type WebViewMessageEvent } from 'react-native-webview'
+import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef, type FilterSpecification, type SymbolLayerSpecification } from '@maplibre/maplibre-react-native'
 import { marcarLugar, traerLugaresPropios, traerMapa, traerMapaRango, type Credenciales, type DiaMapa, type Frecuente, type LugarPropio, type PuntoMapa, type TipoLugar } from '../api'
 import { pasosDe, pasosHoraEntre } from '../almacen'
 import { apagarRecorrido, prenderRecorrido, puntosEnCola, recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
-import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema, type Tema } from '../tema'
+import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 import { lineaDelDia, pasosEnTramos, tramosPorRitmo, type Momento } from '../logica/mapa'
 
 type Rango = 'hoy' | 'ayer' | 'semana' | 'mes'
@@ -33,53 +31,25 @@ const dur = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ?
 const fechaDe = (desplazamiento: number) => { const d = new Date(Date.now() + desplazamiento * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const miles = (n: number) => n.toLocaleString('es-AR')
 
-/** La página del mapa (Leaflet + OpenStreetMap, sin cuentas ni claves). Se arma una vez; los datos llegan por pintar(). */
-function paginaDelMapa(t: Tema): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>html,body,#m{height:100%;margin:0;background:${t.fondo};font:13px system-ui}
-.n{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:${t.acento};color:${t.sobreAcento};font-weight:700;border:2px solid ${t.fondo};box-shadow:0 1px 4px #0006}
-.l{font-size:22px;line-height:26px;text-align:center;filter:drop-shadow(0 1px 2px #0008)}
-.etq{background:${t.panel};color:${t.texto};border:1px solid ${t.linea};border-radius:8px;padding:2px 6px;box-shadow:none}
-.etq:before{display:none}
-.leaflet-control-attribution{font-size:9px;opacity:.6}</style></head>
-<body><div id="m"></div><script>
-const m=L.map('m',{zoomControl:false,attributionControl:true}).setView([40.2,-3.6],5);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
-const capa=L.layerGroup().addTo(m);
-const post=(x)=>window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(x));
-const estilo=[{color:'${t.tenue}',weight:3,opacity:.7,dashArray:'4 6'},{color:'${t.acento}',weight:5,opacity:.55},{color:'${t.acento}',weight:6,opacity:1},{color:'${t.ok}',weight:7,opacity:1}];
-let conTexto=[];
-const nivel=()=>{const cerca=m.getZoom()>=15;conTexto.forEach(([mk,txt])=>{if(cerca&&!mk.getTooltip())mk.bindTooltip(txt,{permanent:true,direction:'right',offset:[14,0],className:'etq'}).openTooltip();if(!cerca&&mk.getTooltip())mk.unbindTooltip()})};
-m.on('zoomend',nivel);
-m.on('contextmenu',(e)=>post({tipo:'marcar',lat:e.latlng.lat,lon:e.latlng.lng}));
-window.pintar=(d,ajustar)=>{
-  capa.clearLayers();conTexto=[];
-  d.tramos.forEach((x)=>L.polyline(x.p,Object.assign({lineCap:'round',lineJoin:'round'},estilo[x.r])).addTo(capa));
-  const pin=(p,color,txt)=>L.circleMarker(p,{radius:6,color:'${t.fondo}',weight:2,fillColor:color,fillOpacity:1}).addTo(capa).bindTooltip(txt,{permanent:true,direction:'right',offset:[10,0],className:'etq'});
-  if(d.salida)pin(d.salida.p,'${t.ok}','Salida '+d.salida.h);
-  if(d.llegada)pin(d.llegada.p,'${t.texto}','Último '+d.llegada.h);
-  d.frecuentes.forEach((f)=>L.circle([f.lat,f.lon],{radius:70,color:'${t.acento}',weight:2,dashArray:'5 5',fillOpacity:.08}).addTo(capa).on('click',()=>post({tipo:'frecuente',i:f.i})));
-  d.lugares.forEach((l)=>{const mk=L.marker([l.lat,l.lon],{icon:L.divIcon({className:'',html:'<div class="l">'+l.icono+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(capa);conTexto.push([mk,l.nombre])});
-  d.paradas.forEach((p)=>{const mk=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class="n">'+p.n+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(capa).on('click',()=>post({tipo:'parada',n:p.n}));conTexto.push([mk,p.txt])});
-  if(ajustar){if(d.todos.length)m.fitBounds(L.latLngBounds(d.todos).pad(.15),{maxZoom:17,paddingTopLeft:[0,60],paddingBottomRight:[0,120]});else if(d.lugares.length)m.setView([d.lugares[0].lat,d.lugares[0].lon],14)}
-  nivel();
-};
-window.ir=(a,b)=>{if(b)m.fitBounds(L.latLngBounds([a,b]).pad(.3),{maxZoom:17});else m.setView(a,Math.max(m.getZoom(),16))};
-post({tipo:'listo'});
-</script></body></html>`
-}
+/** El estilo del mapa: vectorial, oscuro, gratis y sin clave (OpenFreeMap, datos de OpenStreetMap). */
+const ESTILO = 'https://tiles.openfreemap.org/styles/dark'
+const LETRA_MAPA = ['Noto Sans Bold']
+/** Lo que el mapa deja libre arriba (los botones) y abajo (la hoja) al encuadrar. */
+const MARGEN = { top: 88, right: 40, bottom: 170, left: 40 }
+const ES_QUIETO: FilterSpecification = ['==', ['get', 'r'], 0]
+const ES_A_PIE: FilterSpecification = ['>', ['get', 'r'], 0]
 
 type Datos = { dia: DiaMapa; puntos: PuntoMapa[]; porTramo: number[]; sinUbicar: number; pasos: number; momentos: Momento[] }
+type Punto = { lat: number; lon: number }
+const puntoGeo = (p: Punto, props: Record<string, unknown>): GeoJSON.Feature => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: props })
+const coleccion = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features })
 
 export function Mapa({ c }: { c: Credenciales }) {
   const t = useTema()
   const alto = useWindowDimensions().height
-  // El WebView está tipado como componente sin ref, pero la expone (injectJavaScript): se la toma con su forma mínima.
-  const web = useRef<{ injectJavaScript: (js: string) => void } | null>(null)
-  const conRef = { ref: web } as object
-  const [listo, setListo] = useState(false)
+  const camara = useRef<CameraRef>(null)
+  const zoom = useRef(5)
+  const [cargado, setCargado] = useState(false)
   const [prendido, setPrendido] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   const [rango, setRango] = useState<Rango>('hoy')
@@ -90,7 +60,6 @@ export function Mapa({ c }: { c: Credenciales }) {
   const [marcar, setMarcar] = useState<{ lat: number; lon: number; sugerido?: string } | null>(null)
   // El primer dibujo de cada rango encuadra el mapa; los que siguen (cada minuto, al sincronizar) no te mueven.
   const ajustar = useRef(true)
-  const pagina = useMemo(() => paginaDelMapa(t), [t])
 
   const traer = useCallback(async () => {
     setPrendido(await recorridoPrendido())
@@ -129,34 +98,37 @@ export function Mapa({ c }: { c: Credenciales }) {
     return () => { clearInterval(x); sacar() }
   }, [traer])
 
-  // Los datos a la página (sin recargarla).
-  useEffect(() => {
-    if (!listo || !datos) return
-    const ps = datos.puntos
-    const d = {
-      tramos: tramosPorRitmo(ps, datos.porTramo).map((x) => ({ r: x.ritmo, p: x.puntos.map((p) => [p.lat, p.lon]) })),
-      salida: ps[0] ? { p: [ps[0].lat, ps[0].lon], h: hora(ps[0].en) } : null,
-      llegada: ps.length > 1 ? { p: [ps.at(-1)!.lat, ps.at(-1)!.lon], h: hora(ps.at(-1)!.en) } : null,
-      paradas: datos.dia.paradas.map((p, i) => ({ n: i + 1, lat: p.lat, lon: p.lon, txt: `${p.lugar ? p.lugar + ' · ' : ''}${hora(p.desde)}–${hora(p.hasta)}` })),
-      lugares: lugares.map((l) => ({ id: l.id, nombre: l.nombre, lat: l.lat, lon: l.lon, icono: iconoDe(l.tipo) })),
-      frecuentes: frecuentes.map((f, i) => ({ i, lat: f.lat, lon: f.lon })),
-      todos: ps.map((p) => [p.lat, p.lon]),
+  // Lo que se dibuja, como GeoJSON (lo pinta el mapa nativo, sin recargar nada).
+  const capas = useMemo(() => {
+    const ps = datos?.puntos ?? []
+    const tramos = datos ? tramosPorRitmo(ps, datos.porTramo) : []
+    const pines: GeoJSON.Feature[] = []
+    if (ps[0]) pines.push(puntoGeo(ps[0], { txt: `Salida ${hora(ps[0].en)}`, c: t.ok }))
+    if (ps.length > 1) pines.push(puntoGeo(ps.at(-1)!, { txt: `Último ${hora(ps.at(-1)!.en)}`, c: t.texto }))
+    return {
+      ruta: coleccion(tramos.filter((x) => x.puntos.length > 1).map((x) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: x.puntos.map((p) => [p.lon, p.lat]) }, properties: { r: x.ritmo } }))),
+      pines: coleccion(pines),
+      paradas: coleccion((datos?.dia.paradas ?? []).map((p, i) => puntoGeo(p, { n: String(i + 1), i, txt: `${p.lugar ? p.lugar + ' · ' : ''}${hora(p.desde)}–${hora(p.hasta)}` }))),
+      lugares: coleccion(lugares.map((l) => puntoGeo(l, { txt: l.nombre }))),
+      frecuentes: coleccion(frecuentes.map((f, i) => puntoGeo(f, { i }))),
     }
-    web.current?.injectJavaScript(`window.pintar(${JSON.stringify(d)}, ${ajustar.current}); true;`)
+  }, [datos, lugares, frecuentes, t])
+
+  // Encuadrar: todo el recorrido del rango (o tu primer lugar si no hay recorrido). Solo la primera vez de cada rango.
+  useEffect(() => {
+    if (!cargado || !datos || !ajustar.current) return
+    const ps: Punto[] = datos.puntos.length ? datos.puntos : lugares.slice(0, 1)
+    if (!ps.length) return
     ajustar.current = false
-  }, [listo, datos, lugares, frecuentes])
+    let [w, s_, e, n] = [ps[0].lon, ps[0].lat, ps[0].lon, ps[0].lat]
+    for (const p of ps) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s_ = Math.min(s_, p.lat); n = Math.max(n, p.lat) }
+    if (e - w < 0.002 && n - s_ < 0.002) camara.current?.flyTo({ center: [(w + e) / 2, (s_ + n) / 2], zoom: 16, padding: MARGEN, duration: 800 })
+    else camara.current?.fitBounds([w, s_, e, n], { padding: MARGEN, duration: 800 })
+  }, [cargado, datos, lugares])
 
-  const ir = (a: { lat: number; lon: number }, b?: { lat: number; lon: number }) => {
-    web.current?.injectJavaScript(`window.ir([${a.lat},${a.lon}]${b ? `,[${b.lat},${b.lon}]` : ''}); true;`)
-  }
-
-  const alMensaje = (ev: WebViewMessageEvent) => {
-    let x: { tipo: string; lat?: number; lon?: number; i?: number; n?: number }
-    try { x = JSON.parse(ev.nativeEvent.data) } catch { return }
-    if (x.tipo === 'listo') setListo(true)
-    else if (x.tipo === 'marcar' && x.lat != null && x.lon != null) setMarcar({ lat: x.lat, lon: x.lon })
-    else if (x.tipo === 'frecuente' && x.i != null && frecuentes[x.i]) { const f = frecuentes[x.i]; setMarcar({ lat: f.lat, lon: f.lon, sugerido: `${f.dias} días · ${f.horas} h acá este mes` }) }
-    else if (x.tipo === 'parada') setAbierto(true)
+  const ir = (a: Punto, b?: Punto) => {
+    if (b) camara.current?.fitBounds([Math.min(a.lon, b.lon), Math.min(a.lat, b.lat), Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)], { padding: { ...MARGEN, bottom: alto * 0.55 }, duration: 600 })
+    else camara.current?.easeTo({ center: [a.lon, a.lat], zoom: Math.max(zoom.current, 16), padding: { ...MARGEN, bottom: abierto ? alto * 0.55 : MARGEN.bottom }, duration: 600 })
   }
 
   const cambiar = async () => {
@@ -173,10 +145,62 @@ export function Mapa({ c }: { c: Credenciales }) {
   )
 
   const resumen = datos ? [`${datos.dia.distanciaKm} km`, datos.pasos ? `${miles(datos.pasos)} pasos` : null, `${datos.dia.paradas.length} parada${datos.dia.paradas.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : 'Cargando…'
+  const etiqueta: SymbolLayerSpecification['layout'] = { 'text-field': ['get', 'txt'], 'text-font': LETRA_MAPA, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true }
+  const halo = { 'text-color': t.texto, 'text-halo-color': t.fondo, 'text-halo-width': 1.5 }
 
   return (
     <View style={[s.raiz, { backgroundColor: t.fondo }]}>
-      <WebView {...conRef} originWhitelist={['*']} source={{ html: pagina }} style={[s.mapa, { backgroundColor: t.fondo }]} onMessage={alMensaje} setSupportMultipleWindows={false} onLoadStart={() => setListo(false)} />
+      <Map
+        style={s.mapa}
+        mapStyle={ESTILO}
+        attribution
+        attributionPosition={{ bottom: 64, right: 8 }}
+        logo={false}
+        compass={false}
+        onDidFinishLoadingMap={() => setCargado(true)}
+        onRegionDidChange={(e) => { zoom.current = e.nativeEvent.zoom }}
+        onLongPress={(e) => { const [lon, lat] = e.nativeEvent.lngLat; setMarcar({ lat, lon }) }}
+      >
+        <Camera ref={camara} initialViewState={{ center: [-3.6, 40.2], zoom: 5 }} maxZoom={19} />
+
+        <GeoJSONSource id="frecuentes" data={capas.frecuentes} onPress={(e) => {
+          const i = Number(e.nativeEvent.features[0]?.properties?.i)
+          const f = frecuentes[i]
+          if (f) setMarcar({ lat: f.lat, lon: f.lon, sugerido: `${f.dias} días · ${f.horas} h acá este mes` })
+        }}>
+          {/* ~70 m de radio a cualquier zoom (a 40° de latitud): el radio en píxeles se duplica con cada nivel. */}
+          <Layer id="frecuentes-circulo" type="circle" paint={{ 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, 0.6, 20, 612], 'circle-color': t.acento, 'circle-opacity': 0.08, 'circle-stroke-color': t.acento, 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.7 }} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="ruta" data={capas.ruta}>
+          <Layer id="ruta-quieto" type="line" filter={ES_QUIETO} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': t.tenue, 'line-width': 3, 'line-opacity': 0.7, 'line-dasharray': [1, 2] }} />
+          <Layer id="ruta-a-pie" type="line" filter={ES_A_PIE} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['match', ['get', 'r'], 3, t.ok, t.acento], 'line-width': ['match', ['get', 'r'], 1, 5, 2, 6, 7], 'line-opacity': ['match', ['get', 'r'], 1, 0.55, 1] }} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="pines" data={capas.pines}>
+          <Layer id="pines-punto" type="circle" paint={{ 'circle-radius': 6, 'circle-color': ['get', 'c'], 'circle-stroke-color': t.fondo, 'circle-stroke-width': 2 }} />
+          <Layer id="pines-texto" type="symbol" layout={etiqueta} paint={halo} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="paradas" data={capas.paradas} onPress={(e) => {
+          const g = e.nativeEvent.features[0]?.geometry
+          if (g?.type === 'Point') ir({ lon: g.coordinates[0], lat: g.coordinates[1] })
+          setAbierto(true)
+        }}>
+          <Layer id="paradas-punto" type="circle" paint={{ 'circle-radius': 13, 'circle-color': t.acento, 'circle-stroke-color': t.fondo, 'circle-stroke-width': 2 }} />
+          <Layer id="paradas-numero" type="symbol" layout={{ 'text-field': ['get', 'n'], 'text-font': LETRA_MAPA, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }} paint={{ 'text-color': t.sobreAcento }} />
+          <Layer id="paradas-texto" type="symbol" minzoom={15} layout={etiqueta} paint={halo} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="lugares" data={capas.lugares}>
+          <Layer id="lugares-texto" type="symbol" minzoom={14} layout={etiqueta} paint={halo} />
+        </GeoJSONSource>
+        {lugares.map((l) => (
+          <Marker key={l.id} id={`lugar-${l.id}`} lngLat={[l.lon, l.lat]} anchor="center">
+            <Text style={[LETRA.titulo, s.icono]}>{iconoDe(l.tipo)}</Text>
+          </Marker>
+        ))}
+      </Map>
 
       <View style={s.arriba} pointerEvents="box-none">
         <Pressable onPress={cambiar} style={[s.pastilla, { backgroundColor: t.panel, borderColor: prendido ? t.acento : t.linea }]} accessibilityRole="switch" accessibilityState={{ checked: prendido }} accessibilityLabel="Anotar mi recorrido">
@@ -232,7 +256,7 @@ export function Mapa({ c }: { c: Credenciales }) {
                   </Pressable>
                 ) : null}
               </Pressable>
-            )) : <Text style={[LETRA.chica, { color: t.tenue }]}>{prendido ? 'Todavía nada: se va dibujando mientras te movés.' : 'Sin recorrido. Prendelo arriba a la izquierda.'}</Text>}
+            )) : <Text style={[LETRA.chica, { color: t.tenue }]}>{prendido ? 'Todavía nada.' : 'Sin recorrido.'}</Text>}
             <Text style={[LETRA.chica, { color: t.tenue }]}>Mantené apretado el mapa para marcar un lugar.</Text>
             <Pressable onPress={() => void sincronizar(c).then(traer)} style={s.renglon} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>↻ Actualizar</Text></Pressable>
           </ScrollView>
@@ -282,6 +306,7 @@ function MarcarLugar({ c, lugar, cerrar }: { c: Credenciales; lugar: { lat: numb
 const s = StyleSheet.create({
   raiz: { flex: 1 },
   mapa: { flex: 1 },
+  icono: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
   arriba: { position: 'absolute', top: ESP(3), left: ESP(3), right: ESP(3), flexDirection: 'row', alignItems: 'center', gap: ESP(2) },
   pastilla: { minHeight: TOQUE - ESP(1), flexDirection: 'row', alignItems: 'center', gap: ESP(2), borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), elevation: 3 },
   punto: { width: ESP(2) + 2, height: ESP(2) + 2, borderRadius: ESP(2) },
