@@ -64,6 +64,10 @@ import { Menu } from './src/pantallas/Menu'
 import { Actividad } from './src/pantallas/Actividad'
 import { Audios } from './src/pantallas/Audios'
 import { Inicio } from './src/pantallas/Inicio'
+import { Calendario } from './src/pantallas/Calendario'
+import { Correo } from './src/pantallas/Correo'
+import { Musica } from './src/pantallas/Musica'
+import { Conexiones } from './src/pantallas/Conexiones'
 import { Cartel } from './src/cartel'
 import { EscuchaGlobal, useEscuchaGlobal } from './src/escuchaGlobal'
 import { type Modulo, MODULOS, BARRA, vecinoEnBarra } from './src/modulos'
@@ -179,6 +183,10 @@ export default function App() {
           <Animated.View style={[s.cuerpo, { opacity: entrada, transform: [{ translateX: entrada.interpolate({ inputRange: [0, 1], outputRange: [lado.current * 32, 0] }) }] }]} {...deslizar.panHandlers}>
             {modulo === 'inicio' ? <Inicio c={c} irA={setModulo} dictar={() => { setModulo('hoy'); setDictar(Date.now()) }} avisar={setCartel} />
               : modulo === 'hoy' ? <Hoy c={c} irA={setModulo} dictar={dictar} />
+              : modulo === 'calendario' ? <Calendario c={c} avisar={setCartel} />
+              : modulo === 'correo' ? <Correo c={c} avisar={setCartel} />
+              : modulo === 'musica' ? <Musica c={c} />
+              : modulo === 'conexiones' ? <Conexiones c={c} />
               : modulo === 'diario' ? <Diario c={c} irA={setModulo} />
               : modulo === 'run' ? <Run c={c} irA={setModulo} />
               : modulo === 'compras' ? <Compras c={c} />

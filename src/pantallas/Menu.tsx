@@ -54,6 +54,10 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
       case 'gente': return 'A quién le toca'
       case 'respirar': return 'Ejercicios guiados'
       case 'animo': return 'Cómo venís'
+      case 'calendario': return 'Tu agenda'
+      case 'correo': return 'Lo importante'
+      case 'musica': return 'Lo que escuchás'
+      case 'conexiones': return 'Qué anda'
       case 'sueno': return 'Lo que soñaste'
       default: return ''
     }

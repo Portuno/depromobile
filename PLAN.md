@@ -35,7 +35,7 @@
   - mantener apretada una tarjeta del tablero para su acción rápida (anotar gasto, dictar, sumar a compras).
 - **Animaciones:** transiciones entre módulos, tarjetas que entran y el progreso que se llena.
 
-### 3. Módulos nuevos que pidió (OTA, con rutas nuevas en el servidor)
+### 3. Módulos nuevos que pidió (OTA, con rutas nuevas en el servidor) · hecho (2.14)
 - **Calendario:** la agenda (hoy, la semana), crear un evento rápido y ver el detalle.
 - **Correo:** bandeja (lo importante primero), leer, y los borradores que arma Mastropiero para aprobar o editar.
 - **Música:** lo que suena, lo que escuchaste hoy y la semana, tu gusto (de las escuchas del teléfono, Spotify y YouTube).

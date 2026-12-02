@@ -2,7 +2,7 @@
  * Los módulos de la app (Mobile 2.0): un solo lugar con su nombre, su ícono y para qué sirve. La barra de abajo muestra
  * cinco; el Menú, todos, agrupados por tema (Mobile 2.13).
  */
-export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto'
+export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones'
 
 export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: string }> = {
   inicio: { nombre: 'Inicio', icono: '◎', para: 'Lo de ahora y lo pendiente' },
@@ -26,6 +26,10 @@ export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: stri
   gente: { nombre: 'Gente', icono: '👥', para: 'A quién le toca' },
   respirar: { nombre: 'Respirar', icono: '🫁', para: 'Ejercicios guiados' },
   gasto: { nombre: 'Gasto', icono: '⛽', para: 'Lo que gasta la IA, y frenarlo' },
+  calendario: { nombre: 'Calendario', icono: '📅', para: 'Tu agenda' },
+  correo: { nombre: 'Correo', icono: '✉️', para: 'Lo importante primero' },
+  musica: { nombre: 'Música', icono: '🎵', para: 'Lo que escuchás' },
+  conexiones: { nombre: 'Conexiones', icono: '🔌', para: 'Qué anda y qué no' },
 }
 
 /** Los fijos de abajo (se pasa de uno a otro deslizando). Al abrir, Inicio. */
@@ -37,12 +41,12 @@ export function vecinoEnBarra(actual: Modulo, lado: -1 | 1): Modulo | null {
 }
 /** El Menú, por tema (Mobile 2.13). */
 export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
-  { nombre: 'Mente', modulos: ['hoy', 'run', 'diario', 'validar', 'buscar', 'semana'] },
+  { nombre: 'Mente', modulos: ['hoy', 'calendario', 'run', 'diario', 'validar', 'buscar', 'semana', 'musica'] },
   { nombre: 'Cuerpo', modulos: ['actividad', 'sueno', 'animo', 'respirar'] },
   { nombre: 'Plata', modulos: ['plata', 'compras', 'gasto'] },
-  { nombre: 'Gente', modulos: ['gente'] },
+  { nombre: 'Gente', modulos: ['gente', 'correo'] },
   { nombre: 'Lugar', modulos: ['mapa'] },
-  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'captura'] },
+  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'conexiones', 'captura'] },
 ]
 /** Los del Menú, en orden (todos los de los grupos). */
 export const EN_MENU: Modulo[] = GRUPOS.flatMap((g) => g.modulos)

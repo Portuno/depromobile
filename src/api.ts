@@ -256,3 +256,24 @@ export const ajustesGasto = (c: Credenciales, b: { limite?: number | null; autop
   pedir<{ limite: number | null; autopausa: number | null }>(c, 'gasto/ajustes', { method: 'POST', body: JSON.stringify(b) })
 
 export const traerRespirar = (c: Credenciales) => pedir<{ ejercicios: Ejercicio[]; resumen: unknown }>(c, 'respirar')
+
+// ─── Mobile 2.14: Calendario, Correo y Música ──────────────────────────
+export type ItemAgenda = { id: string; titulo: string; fecha: string; hora: string | null; fin: string | null; lugar: string | null; detalle: string | null; capa: string; url: string | null }
+export const traerCalendario = (c: Credenciales, desde: string, hasta: string) => pedir<{ items: ItemAgenda[]; aviso: string | null; puedeCrear: boolean }>(c, `calendario?desde=${desde}&hasta=${hasta}`)
+export const crearEventoRapido = (c: Credenciales, e: { titulo: string; fecha: string; hora?: string | null; duracionMin?: number; lugar?: string | null }) => pedir<{ id: string; titulo: string; url: string | null }>(c, 'calendario', { method: 'POST', body: JSON.stringify(e) })
+
+export type FiltroCorreo = 'responder' | 'no_leidos' | 'todo'
+export type CorreoFila = { id: string; de: string; asunto: string; fecha: number; leido: boolean; extracto: string; urgencia: 'alta' | 'media' | 'baja' | null; resumen: string | null; pideRespuesta: boolean }
+export type Mail = { id: string; de: string; para: string; asunto: string; fecha: number; link: string; resumen: string | null; cuerpo: string; hilo: { id: string; de: string; fecha: number; texto: string }[] }
+export const traerCorreo = (c: Credenciales, filtro: FiltroCorreo, q = '') => pedir<{ cuantos: { responder: number; no_leidos: number; sin_triar: number }; correos: CorreoFila[] }>(c, `correo?filtro=${filtro}${q ? `&q=${encodeURIComponent(q)}` : ''}`)
+export const traerMail = (c: Credenciales, id: string) => pedir<Mail>(c, `correo/${encodeURIComponent(id)}`)
+export const proponerRespuesta = (c: Credenciales, id: string, indicacion?: string) => pedir<{ texto: string }>(c, `correo/${encodeURIComponent(id)}/proponer`, { method: 'POST', body: JSON.stringify({ indicacion: indicacion || null }) })
+export const guardarBorradorMail = (c: Credenciales, id: string, texto: string) => pedir<{ link: string; nota: string }>(c, `correo/${encodeURIComponent(id)}/borrador`, { method: 'POST', body: JSON.stringify({ texto }) })
+export const marcarMailAtendido = (c: Credenciales, id: string, si = true) => pedir<{ ok: boolean }>(c, `correo/${encodeURIComponent(id)}/atendido`, { method: 'POST', body: JSON.stringify({ si }) })
+
+export type Musica = {
+  hoy: { en: number; artista: string; tema: string; fuente: string | null }[]
+  semana: { horas: number; escuchas: number; artistas: { nombre: string; horas: number; veces: number }[]; temas: { nombre: string; artista: string; veces: number }[] }
+  gusto: { desde: string; horas: number; artistas: { nombre: string; horas: number }[]; suben: { artista: string; horas: number; antes: number }[] } | null
+}
+export const traerMusica = (c: Credenciales) => pedir<Musica>(c, 'musica')

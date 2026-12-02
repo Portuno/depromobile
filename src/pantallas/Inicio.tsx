@@ -6,7 +6,7 @@
  * Se dibuja al instante con lo guardado (el tablero de la última vez) y se pone al día solo.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { traerTablero, type Credenciales, type RunTelefono, type Tablero } from '../api'
 import { encolarEvento, fijarAjuste, leerAjuste, leerChat } from '../almacen'
 import { suenoPendiente } from '../manana'
@@ -105,7 +105,7 @@ export function Inicio({ c, irA, dictar, avisar }: { c: Credenciales; irA: (m: M
 
       {proximo || restoHoy.length ? (
         <Entra i={n++}>
-          <Pressable onPress={() => { if (proximo?.url) void Linking.openURL(proximo.url).catch(() => {}) }} style={[s.tarjeta, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button">
+          <Pressable onPress={() => irA('calendario')} style={[s.tarjeta, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button">
             {proximo ? (
               <View style={s.fila}>
                 <Text style={LETRA.titulo}>📅</Text>
@@ -128,13 +128,13 @@ export function Inicio({ c, irA, dictar, avisar }: { c: Credenciales; irA: (m: M
 
       {sonando ? (
         <Entra i={n++}>
-          <View style={[s.tarjeta, s.fila, { backgroundColor: t.panel, borderColor: t.linea }]}>
+          <Pressable onPress={() => irA('musica')} style={[s.tarjeta, s.fila, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button">
             <Text style={LETRA.titulo}>🎵</Text>
             <View style={s.flex}>
               <Text style={[LETRA.cuerpo, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>{sonando.tema}</Text>
               <Text style={[LETRA.chica, { color: t.tenue }]} numberOfLines={1}>{sonando.artista}</Text>
             </View>
-          </View>
+          </Pressable>
         </Entra>
       ) : null}
 
@@ -154,11 +154,11 @@ export function Inicio({ c, irA, dictar, avisar }: { c: Credenciales; irA: (m: M
             <Text style={[LETRA.grande, { color: validar ? t.acento : t.tenue, fontWeight: '700' }]}>{validar.toLocaleString('es-AR')}</Text>
             <Text style={[LETRA.chica, { color: t.tenue }]}>✅ validar</Text>
           </Pressable>
-          <Pressable onPress={() => void Linking.openURL('https://mail.google.com/mail/u/0/#inbox').catch(() => {})} disabled={!tb?.correo.conectado} style={[s.cuadro, { backgroundColor: t.panel, borderColor: tb?.correo.noLeidos ? t.acento : t.linea }]} accessibilityRole="button" accessibilityLabel={`Correo: ${tb?.correo.noLeidos ?? 0} sin leer`}>
+          <Pressable onPress={() => irA('correo')} disabled={!tb?.correo.conectado} style={[s.cuadro, { backgroundColor: t.panel, borderColor: tb?.correo.noLeidos ? t.acento : t.linea }]} accessibilityRole="button" accessibilityLabel={`Correo: ${tb?.correo.noLeidos ?? 0} sin leer`}>
             <Text style={[LETRA.grande, { color: tb?.correo.noLeidos ? t.acento : t.tenue, fontWeight: '700' }]}>{tb?.correo.conectado ? tb.correo.noLeidos : '–'}</Text>
             <Text style={[LETRA.chica, { color: t.tenue }]}>✉️ sin leer</Text>
           </Pressable>
-          <Pressable onPress={() => setVerConexiones((v) => !v)} style={[s.cuadro, { backgroundColor: t.panel, borderColor: fallan.length ? t.mal : t.linea }]} accessibilityRole="button" accessibilityLabel={fallan.length ? `${fallan.length} conexiones fallan` : 'Conexiones bien'}>
+          <Pressable onPress={() => irA('conexiones')} onLongPress={() => setVerConexiones((v) => !v)} style={[s.cuadro, { backgroundColor: t.panel, borderColor: fallan.length ? t.mal : t.linea }]} accessibilityRole="button" accessibilityLabel={fallan.length ? `${fallan.length} conexiones fallan` : 'Conexiones bien'}>
             <Text style={[LETRA.grande, { color: fallan.length ? t.mal : t.ok, fontWeight: '700' }]}>{tb ? (fallan.length ? fallan.length : '✓') : '–'}</Text>
             <Text style={[LETRA.chica, { color: t.tenue }]}>🔌 conexiones</Text>
           </Pressable>
