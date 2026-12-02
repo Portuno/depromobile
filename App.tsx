@@ -68,6 +68,8 @@ import { Calendario } from './src/pantallas/Calendario'
 import { Correo } from './src/pantallas/Correo'
 import { Musica } from './src/pantallas/Musica'
 import { Conexiones } from './src/pantallas/Conexiones'
+import { Metricas } from './src/pantallas/Metricas'
+import { anotarModulo, registrarUsoApp } from './src/uso-app'
 import { Cartel } from './src/cartel'
 import { EscuchaGlobal, useEscuchaGlobal } from './src/escuchaGlobal'
 import { type Modulo, MODULOS, BARRA, vecinoEnBarra } from './src/modulos'
@@ -103,6 +105,7 @@ export default function App() {
     anterior.current = modulo
     entrada.setValue(0)
   }
+  useEffect(() => { anotarModulo(modulo) }, [modulo])
   useEffect(() => {
     Animated.timing(entrada, { toValue: 1, duration: 180, useNativeDriver: true }).start()
   }, [modulo, entrada])
@@ -162,6 +165,7 @@ export default function App() {
     registrarContexto()
     registrarSonando()
     registrarComunicaciones()
+    registrarUsoApp()
     registrarRun(c)
     void refrescarGeovallas(c, { forzar: true }).catch(() => {})
     void revisarFotosNuevas().then((n) => { if (n) void sincronizar(c) }).catch(() => {})
@@ -198,6 +202,7 @@ export default function App() {
               : modulo === 'correo' ? <Correo c={c} avisar={setCartel} />
               : modulo === 'musica' ? <Musica c={c} />
               : modulo === 'conexiones' ? <Conexiones c={c} />
+              : modulo === 'metricas' ? <Metricas c={c} />
               : modulo === 'diario' ? <Diario c={c} irA={setModulo} />
               : modulo === 'run' ? <Run c={c} irA={setModulo} />
               : modulo === 'compras' ? <Compras c={c} />

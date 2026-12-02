@@ -277,3 +277,10 @@ export type Musica = {
   gusto: { desde: string; horas: number; artistas: { nombre: string; horas: number }[]; suben: { artista: string; horas: number; antes: number }[] } | null
 }
 export const traerMusica = (c: Credenciales) => pedir<Musica>(c, 'musica')
+
+// ─── Mobile 2.16: el uso de la app, sus métricas y exportar a Drive ───
+export type UsoApp = { aperturas: number[]; tramos: { modulo: string; desde: number; hasta: number }[] }
+export const mandarUsoApp = (c: Credenciales, u: UsoApp) => pedir<{ aperturas: number; tramos: number }>(c, 'app/uso', { method: 'POST', body: JSON.stringify(u) })
+export type Metricas = { hoy: { fecha: string; aperturas: number; minutos: number }; dias: { fecha: string; aperturas: number; minutos: number }[]; racha: number; mejorRacha: number; promedio: { aperturas: number; minutos: number }; modulos: { modulo: string; minutos: number; veces: number }[] }
+export const traerMetricas = (c: Credenciales, dias = 30) => pedir<Metricas>(c, `app/metricas?dias=${dias}`)
+export const exportarADrive = (c: Credenciales, que: 'metricas' | 'validar' | 'diario', fecha?: string) => pedir<{ archivos: { titulo: string; link: string | null }[] }>(c, 'exportar', { method: 'POST', body: JSON.stringify({ que, fecha }) })

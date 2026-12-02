@@ -2,7 +2,7 @@
  * Los módulos de la app (Mobile 2.0): un solo lugar con su nombre, su ícono y para qué sirve. La barra de abajo muestra
  * cinco; el Menú, todos, agrupados por tema (Mobile 2.13).
  */
-export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones'
+export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones' | 'metricas'
 
 export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: string }> = {
   inicio: { nombre: 'Inicio', icono: '◎', para: 'Lo de ahora y lo pendiente' },
@@ -30,6 +30,7 @@ export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: stri
   correo: { nombre: 'Correo', icono: '✉️', para: 'Lo importante primero' },
   musica: { nombre: 'Música', icono: '🎵', para: 'Lo que escuchás' },
   conexiones: { nombre: 'Conexiones', icono: '🔌', para: 'Qué anda y qué no' },
+  metricas: { nombre: 'Métricas', icono: '📈', para: 'Cuánto usás la app' },
 }
 
 /** Los fijos de abajo (se pasa de uno a otro deslizando). Al abrir, Inicio. */
@@ -46,7 +47,7 @@ export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
   { nombre: 'Plata', modulos: ['plata', 'compras', 'gasto'] },
   { nombre: 'Gente', modulos: ['gente', 'correo'] },
   { nombre: 'Lugar', modulos: ['mapa'] },
-  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'conexiones', 'captura'] },
+  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'conexiones', 'metricas', 'captura'] },
 ]
 /** Los del Menú, en orden (todos los de los grupos). */
 export const EN_MENU: Modulo[] = GRUPOS.flatMap((g) => g.modulos)

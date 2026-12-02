@@ -60,6 +60,7 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
       case 'correo': return 'Lo importante'
       case 'musica': return 'Lo que escuchás'
       case 'conexiones': return 'Qué anda'
+      case 'metricas': return 'Tu uso'
       case 'sueno': return 'Lo que soñaste'
       default: return ''
     }

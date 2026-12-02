@@ -57,7 +57,7 @@
     (Frutiger es paga: una libre parecida).
 - La colorimetría sale de un solo lugar (tema.ts): un tema nuevo es un archivo.
 
-### 6. Métricas y exportar a Drive (OTA)
+### 6. Métricas y exportar a Drive (OTA) · hecho (2.16), menos los sitios (falta decidir)
 - **Métricas de la app:** cuántas veces la abrís, qué módulos usás, cuánto tiempo, las rachas como dato.
 - **Exportar a tu Drive** (no al compartir del teléfono): métricas, lo cribado y lo que falta, el Diario del día.
 - **Qué hacés en el celu fuera de Deprocast:** apps (ya se capta) y sitios. Android no da el historial del navegador;

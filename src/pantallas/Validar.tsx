@@ -12,9 +12,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { File, Paths } from 'expo-file-system'
-import { shareAsync } from 'expo-sharing'
-import { buscarEntidades, responderTarjeta, traerExportacion, traerTanda, type Credenciales, type FiltroTanda, type OrdenTanda, type Tanda, type Tarjeta } from '../api'
+import { exportarYAvisar } from '../exportar'
+import { buscarEntidades, responderTarjeta, traerTanda, type Credenciales, type FiltroTanda, type OrdenTanda, type Tanda, type Tarjeta } from '../api'
 import { encolarEvento, fijarAjuste, leerAjuste } from '../almacen'
 import { sincronizar } from '../sincronizar'
 import { cierreDeTanda, decidirDeslizar } from '../logica/validar'
@@ -251,16 +250,10 @@ function MenuFiltros({ visible, c, filtro, tipos, cerrar, aplicar }: { visible: 
   // Un tipo elegido que hoy no tiene nada igual se muestra (para poder sacarlo).
   const lista = [...tipos, ...f.tipos.filter((x) => !tipos.some((y) => y.tipo === x)).map((x) => ({ tipo: x, nombre: x, n: 0 }))]
 
+  // Mobile 2.16: a tu Drive (dos CSV: lo cribado y lo que falta), no al compartir del teléfono.
   const exportar = async () => {
     setExportando(true)
-    try {
-      const x = await traerExportacion(c)
-      const archivo = new File(Paths.cache, `validacion-${x.fecha}.json`)
-      if (archivo.exists) archivo.delete()
-      archivo.create()
-      archivo.write(JSON.stringify(x, null, 2))
-      await shareAsync(archivo.uri, { mimeType: 'application/json', dialogTitle: 'Lo cribado y lo que falta' })
-    } catch (e) { Alert.alert('No pude exportar', e instanceof Error ? e.message : String(e)) } finally { setExportando(false) }
+    try { await exportarYAvisar(c, 'validar') } finally { setExportando(false) }
   }
 
   return (
@@ -296,7 +289,7 @@ function MenuFiltros({ visible, c, filtro, tipos, cerrar, aplicar }: { visible: 
             <Text style={[LETRA.cuerpo, { color: t.sobreAcento, fontWeight: '700' }]}>Aplicar</Text>
           </Pressable>
           <Pressable onPress={exportar} disabled={exportando} style={[s.boton, { borderColor: t.linea, borderWidth: 1 }]} accessibilityRole="button">
-            <Text style={[LETRA.cuerpo, { color: t.texto }]}>{exportando ? 'Exportando…' : '⤓ Exportar lo cribado y lo que falta'}</Text>
+            <Text style={[LETRA.cuerpo, { color: t.texto }]}>{exportando ? 'Exportando…' : '⤓ A tu Drive: lo cribado y lo que falta'}</Text>
           </Pressable>
         </ScrollView>
       </View>
