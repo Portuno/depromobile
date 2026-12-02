@@ -6,6 +6,10 @@
  * responden juntas. Sin vibraciones.
  * Mobile 2.10: por defecto «Variado» (mezcla tipos, no repite lo que viste en las últimas 12 horas ni junta dos casi iguales).
  *
+ * Mobile 2.19 (Fragua #367): la tarjeta entera se lee (scroll adentro, letra más chica si es larga), las piezas que cita
+ * (A y B de un puente del Soñador) son dos bloques que se tocan y abren la pieza, el contador no se corta y los botones
+ * tienen aire.
+ *
  * Mobile 2.7: arriba, «Filtros» abre un menú para elegir qué tipos ver (uno o varios: lo que soñó, lo que anotó de vos,
  * montos…) y el orden (lo que más pesa, lo más nuevo, lo más viejo o al azar); queda guardado. Desde ahí también se
  * exporta todo: lo ya cribado (con lo que se mostró y qué respondiste) y lo que falta, en un archivo para compartir.
@@ -16,7 +20,8 @@ import { exportarYAvisar } from '../exportar'
 import { buscarEntidades, responderTarjeta, traerTanda, type Credenciales, type FiltroTanda, type OrdenTanda, type Tanda, type Tarjeta } from '../api'
 import { encolarEvento, fijarAjuste, leerAjuste } from '../almacen'
 import { sincronizar } from '../sincronizar'
-import { cierreDeTanda, decidirDeslizar } from '../logica/validar'
+import { cierreDeTanda, decidirDeslizar, piezasDeTarjeta } from '../logica/validar'
+import { LeerPieza } from './Buscar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 
 const ORDENES: { clave: OrdenTanda; nombre: string }[] = [
@@ -37,6 +42,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
   const [quedan, setQuedan] = useState(0)
   const [respondidas, setRespondidas] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [leyendo, setLeyendo] = useState<number | null>(null)
   const [mandando, setMandando] = useState(false)
   // Mobile 2.11: responder también las parecidas (por defecto sí), verlas, y comentar.
   const [juntas, setJuntas] = useState(true)
@@ -110,7 +116,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
   const nombreFiltro = filtro ? [filtro.tipos.length ? `${filtro.tipos.length} tipo${filtro.tipos.length === 1 ? '' : 's'}` : 'Todo', ORDENES.find((o) => o.clave === filtro.orden)?.nombre].filter(Boolean).join(' · ') : ''
   const cabecera = (
     <View style={s.cabecera}>
-      <Text style={[LETRA.chica, { color: t.tenue, flex: 1 }]} numberOfLines={1}>{tarjeta ? `${i + 1} de ${tanda!.length} · ` : ''}quedan {quedan.toLocaleString('es-AR')}</Text>
+      <Text style={[LETRA.chica, { color: t.tenue, flex: 1 }]}>{tarjeta ? `${i + 1}/${tanda!.length} · ` : ''}quedan {quedan.toLocaleString('es-AR')}</Text>
       <Pressable onPress={() => setVerFiltros(true)} style={[s.filtros, { borderColor: filtro && (filtro.tipos.length || filtro.orden !== 'variado') ? t.acento : t.linea }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Filtros y orden">
         <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>⚙ {nombreFiltro}</Text>
       </Pressable>
@@ -137,6 +143,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
     )
   }
 
+  const citadas = piezasDeTarjeta(tarjeta.sub)
   const giro = pos.x.interpolate({ inputRange: [-240, 0, 240], outputRange: ['-8deg', '0deg', '8deg'] })
   const si = pos.x.interpolate({ inputRange: [0, 110], outputRange: [0, 1], extrapolate: 'clamp' })
   const no = pos.x.interpolate({ inputRange: [-110, 0], outputRange: [1, 0], extrapolate: 'clamp' })
@@ -146,9 +153,17 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
       <Animated.View {...gestos.panHandlers} style={[s.tarjeta, { backgroundColor: t.panel, borderColor: t.linea, transform: [{ translateX: pos.x }, { rotate: giro }] }]} accessibilityHint="Deslizá a la derecha para sí, a la izquierda para no">
         <Animated.Text style={[LETRA.chica, s.sello, { color: t.ok, borderColor: t.ok, opacity: si, right: ESP(4) }]}>{tarjeta.si.toUpperCase()}</Animated.Text>
         <Animated.Text style={[LETRA.chica, s.sello, { color: t.mal, borderColor: t.mal, opacity: no, left: ESP(4) }]}>{tarjeta.no.toUpperCase()}</Animated.Text>
-        <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]} numberOfLines={1}>{tarjeta.grupo}{cuando(tarjeta.en) ? ` · ${cuando(tarjeta.en)}` : ''}</Text>
-        <Text style={[LETRA.titulo, { color: t.texto }]} numberOfLines={7}>{tarjeta.texto}</Text>
-        {tarjeta.sub ? <Text style={[LETRA.cuerpo, { color: t.tenue }]} numberOfLines={6}>{tarjeta.sub}</Text> : null}
+        <ScrollView style={s.flex} contentContainerStyle={s.contenido} showsVerticalScrollIndicator>
+        <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>{tarjeta.grupo}{cuando(tarjeta.en) ? ` · ${cuando(tarjeta.en)}` : ''}</Text>
+        <Text style={[tarjeta.texto.length > 160 ? LETRA.cuerpo : LETRA.titulo, { color: t.texto }]}>{tarjeta.texto}</Text>
+        {citadas.resto ? <Text style={[LETRA.cuerpo, { color: t.tenue }]}>{citadas.resto}</Text> : null}
+        {citadas.piezas.map((p) => (
+          <Pressable key={`${p.lado}-${p.id}`} onPress={() => setLeyendo(p.id)} style={({ pressed }) => [s.pieza, { borderColor: t.linea, backgroundColor: pressed ? t.linea : t.fondo }]} accessibilityRole="button" accessibilityLabel={`Abrir la pieza ${p.lado ?? ''} ${p.titulo}`}>
+            {p.lado ? <Text style={[LETRA.cuerpo, s.lado, { color: t.acento }]}>{p.lado}</Text> : null}
+            <Text style={[LETRA.chica, s.flex, { color: t.texto }]} numberOfLines={3}>{p.titulo}</Text>
+            <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>Abrir ›</Text>
+          </Pressable>
+        ))}
         {tarjeta.parecidas?.length ? (
           <View style={s.parecidas}>
             <Pressable onPress={() => setVerParecidas(true)} style={[s.chip, { borderColor: t.acento }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel={`Ver las ${tarjeta.parecidas.length} parecidas`}>
@@ -159,6 +174,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
             </Pressable>
           </View>
         ) : null}
+        </ScrollView>
       </Animated.View>
       {error ? <Text style={[LETRA.chica, { color: t.mal }]}>{error}</Text> : null}
       <View style={s.botones}>
@@ -174,6 +190,7 @@ export function Validar({ c, alCambiar }: { c: Credenciales; alCambiar?: (quedan
       </View>
       {menu}
       <Comentar c={c} tarjeta={comentando ? tarjeta : null} cerrar={() => setComentando(false)} />
+      <LeerPieza c={c} id={leyendo} cerrar={() => setLeyendo(null)} />
       <Modal visible={verParecidas} transparent animationType="slide" onRequestClose={() => setVerParecidas(false)}>
         <Pressable style={s.velo} onPress={() => setVerParecidas(false)} />
         <View style={[s.hoja, { backgroundColor: t.panel, borderColor: t.linea }]}>
@@ -301,11 +318,15 @@ const s = StyleSheet.create({
   raiz: { flex: 1, padding: ESP(4), gap: ESP(4) },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: ESP(6) },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: ESP(2) },
-  filtros: { borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), paddingVertical: ESP(1), maxWidth: '60%' },
-  tarjeta: { flex: 1, borderWidth: 1, borderRadius: 16, padding: ESP(5), paddingTop: ESP(10), gap: ESP(3), justifyContent: 'center' },
+  filtros: { borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), paddingVertical: ESP(1), maxWidth: '50%' },
+  tarjeta: { flex: 1, borderWidth: 1, borderRadius: 16, paddingHorizontal: ESP(5), paddingTop: ESP(10), paddingBottom: ESP(3) },
+  flex: { flex: 1 },
+  contenido: { flexGrow: 1, justifyContent: 'center', gap: ESP(3), paddingBottom: ESP(2) },
+  pieza: { minHeight: TOQUE + ESP(2), flexDirection: 'row', alignItems: 'center', gap: ESP(3), borderWidth: 1, borderRadius: 12, padding: ESP(3) },
+  lado: { fontWeight: '800', minWidth: ESP(4), textAlign: 'center' },
   sello: { position: 'absolute', top: ESP(4), borderWidth: 2, borderRadius: 8, paddingVertical: ESP(1), paddingHorizontal: ESP(2), fontWeight: '800', letterSpacing: 1 },
-  botones: { flexDirection: 'row', gap: ESP(2) },
-  boton: { flex: 1, minHeight: TOQUE, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: ESP(2) },
+  botones: { flexDirection: 'row', gap: ESP(3), paddingBottom: ESP(2) },
+  boton: { flex: 1, minHeight: TOQUE + ESP(2), borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: ESP(2) },
   ancho: { alignSelf: 'stretch' },
   velo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   hoja: { maxHeight: '80%', borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, padding: ESP(5), paddingBottom: ESP(9) },

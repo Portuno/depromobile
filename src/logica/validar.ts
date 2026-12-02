@@ -5,6 +5,18 @@
 export const UMBRAL_PX = 110
 export const UMBRAL_TIRON = 0.9
 
+/**
+ * Las piezas que cita una tarjeta (Fragua #367): el Soñador pone en el «sub» las evidencias como «A: «título» [#123]».
+ * Se sacan como bloques (lado, título, id) y queda el resto del texto (el motivo).
+ */
+export function piezasDeTarjeta(sub: string | null | undefined): { resto: string; piezas: { lado: string | null; titulo: string; id: number }[] } {
+  const piezas: { lado: string | null; titulo: string; id: number }[] = []
+  const re = /(?:([A-Z]):\s*)?«([^»]*)»\s*\[#(\d+)\]/g
+  for (const m of String(sub ?? '').matchAll(re)) piezas.push({ lado: m[1] ?? null, titulo: m[2].trim(), id: Number(m[3]) })
+  const resto = String(sub ?? '').replace(re, '').replace(/(\s*·\s*)+$/g, '').replace(/^(\s*·\s*)+/g, '').replace(/(\s*·\s*){2,}/g, ' · ').trim()
+  return { resto, piezas }
+}
+
 export function decidirDeslizar(dx: number, vx: number): 'aceptar' | 'descartar' | null {
   const marcado = Math.abs(dx) >= UMBRAL_PX || (Math.abs(vx) >= UMBRAL_TIRON && Math.abs(dx) >= 40 && Math.sign(vx) === Math.sign(dx))
   if (!marcado) return null

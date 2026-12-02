@@ -65,7 +65,7 @@ export function Buscar({ c }: { c: Credenciales }) {
   )
 }
 
-function LeerPieza({ c, id, cerrar }: { c: Credenciales; id: number | null; cerrar: () => void }) {
+export function LeerPieza({ c, id, cerrar }: { c: Credenciales; id: number | null; cerrar: () => void }) {
   const t = useTema()
   const [p, setP] = useState<Awaited<ReturnType<typeof traerPieza>> | null>(null)
   useEffect(() => { setP(null); if (id != null) void traerPieza(c, id).then(setP).catch(() => cerrar()) }, [id, c]) // eslint-disable-line react-hooks/exhaustive-deps

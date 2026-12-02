@@ -144,3 +144,48 @@ export function lineaDelDia(ps: P[], paradas: Parada[], porTramo: number[]): Mom
   trayecto(cursor, ps.at(-1)?.en ?? cursor)
   return out
 }
+
+// ─── Mobile 2.19 (Fragua #371, #372): ir a un lugar, lo cercano y las zonas en metros ───
+
+export type Modo = 'pie' | 'bici' | 'auto' | 'bus'
+/** Cómo ir: la velocidad media (para un estimado sin red) y el modo de Google Maps. El bus suma la espera. */
+export const MODOS: { clave: Modo; icono: string; nombre: string; kmh: number; extraMin: number; google: string }[] = [
+  { clave: 'pie', icono: '🚶', nombre: 'A pie', kmh: 4.8, extraMin: 0, google: 'walking' },
+  { clave: 'bici', icono: '🚲', nombre: 'Bici', kmh: 15, extraMin: 0, google: 'bicycling' },
+  { clave: 'auto', icono: '🚗', nombre: 'Auto', kmh: 30, extraMin: 3, google: 'driving' },
+  { clave: 'bus', icono: '🚌', nombre: 'Bus', kmh: 18, extraMin: 8, google: 'transit' },
+]
+/** Las calles no van en línea recta: la distancia real es ~30 % más. */
+const RODEO = 1.3
+
+/** Cuánto tarda y a qué hora llega (estimado sin red: la app de mapas da el exacto). */
+export function estimado(desde: { lat: number; lon: number }, hasta: { lat: number; lon: number }, modo: Modo, ahora = Date.now()): { minutos: number; llegada: string; km: number } {
+  const m = MODOS.find((x) => x.clave === modo)!
+  const km = (metros(desde, hasta) * RODEO) / 1000
+  const minutos = Math.max(1, Math.ceil((km / m.kmh) * 60 + m.extraMin))
+  return { minutos, llegada: new Date(ahora + minutos * 60_000).toTimeString().slice(0, 5), km: Math.round(km * 10) / 10 }
+}
+
+/** El link que abre la navegación con la app de mapas del teléfono (un lugar o una dirección escrita). */
+export function urlNavegar(destino: { lat: number; lon: number } | string, modo: Modo): string {
+  const d = typeof destino === 'string' ? encodeURIComponent(destino.trim()) : `${destino.lat.toFixed(6)},${destino.lon.toFixed(6)}`
+  return `https://www.google.com/maps/dir/?api=1&destination=${d}&travelmode=${MODOS.find((x) => x.clave === modo)!.google}`
+}
+
+/** Los lugares más cerca de un punto, con su distancia (para proponer el nombre de una parada). */
+export function cercanos<T extends { lat: number; lon: number }>(lugares: T[], punto: { lat: number; lon: number }, n = 6): (T & { metros: number })[] {
+  return lugares.map((l) => ({ ...l, metros: Math.round(metros(l, punto)) })).sort((a, b) => a.metros - b.metros).slice(0, n)
+}
+
+/** Un radio en metros como radio de círculo del mapa: los píxeles a zoom 0 y a zoom 22 (se interpola en base 2). */
+export function radioEnPixeles(lat: number, radioM: number): { p0: number; p22: number } {
+  const mPorPixel0 = 156_543.03 * Math.cos((lat * Math.PI) / 180)
+  return { p0: radioM / mPorPixel0, p22: (radioM * 2 ** 22) / mPorPixel0 }
+}
+
+/** Cuánto hace del último dato de ubicación, en palabras cortas. */
+export function haceCuanto(en: number | null, ahora = Date.now()): string {
+  if (en == null) return 'sin dato'
+  const s = Math.max(0, Math.round((ahora - en) / 1000))
+  return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : new Date(en).toTimeString().slice(0, 5)
+}

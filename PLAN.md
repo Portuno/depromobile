@@ -74,6 +74,14 @@
   documento, audio y ubicación.
 - **El chat no borra nada (#352):** el lugar del teclado lo deja la app entera; la barra de abajo queda a la vista.
 
+### 8. Mapa y Validar (2.19, OTA) · hecho
+- **Mapa (#371):** tu punto en vivo con la hora del último dato y aviso si no hay permiso, GPS o señal; tocar una parada
+  abre su hoja para nombrarla (tus lugares de cerca o uno nuevo con el nombre de la calle); zonas privadas en gris.
+- **Mapa (#372):** ir a un lugar tuyo o una dirección (a pie, bici, auto o bus, con estimado y llegada; abre la app de
+  mapas) y notas atadas al lugar, que quedan en el corpus y salen por lugar.
+- **Validar (#367):** la tarjeta entera con scroll, las piezas A y B como bloques que abren la pieza, contador sin
+  cortes y botones con aire.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.

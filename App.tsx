@@ -222,7 +222,7 @@ export default function App() {
               : modulo === 'gasto' ? <Gasto c={c} avisar={setCartel} />
               : modulo === 'animo' ? <Animo c={c} irA={setModulo} avisar={setCartel} />
               : modulo === 'sueno' ? <Sueno c={c} irA={setModulo} avisar={setCartel} />
-              : modulo === 'mapa' ? <Mapa c={c} />
+              : modulo === 'mapa' ? <Mapa c={c} avisar={setCartel} />
               : modulo === 'escucha' ? <Escucha c={c} />
               : modulo === 'validar' ? <Validar c={c} />
               : modulo === 'actividad' ? <Actividad irA={setModulo} />

@@ -7,16 +7,26 @@
  * - Mantener apretado el mapa marca un lugar (casa, trabajo, una empresa…); los frecuentes sin nombre son círculos
  *   punteados: tocalos para nombrarlos. Los nombres aparecen al acercarte.
  * - Abajo, la línea del día: paradas y trayectos con su hora, distancia y pasos. Tocá uno y el mapa va ahí.
+ *
+ * Mobile 2.19 (Fragua #371 y #372):
+ * - Dónde estás ahora: tu punto en vivo (con su precisión), cuánto hace del último dato y aviso claro si no hay permiso,
+ *   el GPS está apagado o no hay señal. ◎ centra en vos.
+ * - Tocar una parada (en el mapa o en la lista) abre su hoja: nombrarla (propone tus lugares de cerca o uno nuevo con el
+ *   nombre de la calle), ir ahí, una nota atada al lugar y lo que anotaste cerca, o hacerla zona privada.
+ * - Las zonas privadas se ven grises (ahí no se registra); tocándolas, se sacan. Tus lugares también se tocan.
+ * - ➤ Ir a un lugar tuyo o a una dirección: a pie, en bici, en auto o en bus, con el estimado y la llegada; abre la
+ *   navegación de la app de mapas. 📝 deja una nota donde estás.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { Alert, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef, type FilterSpecification, type SymbolLayerSpecification } from '@maplibre/maplibre-react-native'
-import { marcarLugar, traerLugaresPropios, traerMapa, traerMapaRango, type Credenciales, type DiaMapa, type Frecuente, type LugarPropio, type PuntoMapa, type TipoLugar } from '../api'
+import { marcarLugar, traerLugaresPropios, traerMapa, traerMapaRango, traerPrivacidad, type Credenciales, type DiaMapa, type Frecuente, type LugarPropio, type ParadaMapa, type PuntoMapa, type TipoLugar, type ZonaPrivada } from '../api'
+import { HojaLugar, IrA, type Sitio } from './HojaLugar'
 import { pasosDe, pasosHoraEntre } from '../almacen'
 import { apagarRecorrido, prenderRecorrido, puntosEnCola, recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
-import { lineaDelDia, pasosEnTramos, tramosPorRitmo, type Momento } from '../logica/mapa'
+import { haceCuanto, lineaDelDia, pasosEnTramos, radioEnPixeles, tramosPorRitmo, type Momento } from '../logica/mapa'
 
 type Rango = 'hoy' | 'ayer' | 'semana' | 'mes'
 const RANGOS: { clave: Rango; nombre: string }[] = [{ clave: 'hoy', nombre: 'Hoy' }, { clave: 'ayer', nombre: 'Ayer' }, { clave: 'semana', nombre: '7 d' }, { clave: 'mes', nombre: '30 d' }]
@@ -44,7 +54,12 @@ type Punto = { lat: number; lon: number }
 const puntoGeo = (p: Punto, props: Record<string, unknown>): GeoJSON.Feature => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: props })
 const coleccion = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features })
 
-export function Mapa({ c }: { c: Credenciales }) {
+/** Un círculo de radio en metros a cualquier zoom (p0 y p22 de radioEnPixeles, interpolado en base 2). */
+const RADIO_METROS = ['interpolate', ['exponential', 2], ['zoom'], 0, ['get', 'p0'], 22, ['get', 'p22']] as any
+type Yo = { lat: number; lon: number; precision: number | null; en: number }
+type EstadoUbicacion = 'buscando' | 'ok' | 'sinPermiso' | 'gpsApagado'
+
+export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: string) => void }) {
   const t = useTema()
   const alto = useWindowDimensions().height
   const camara = useRef<CameraRef>(null)
@@ -57,7 +72,45 @@ export function Mapa({ c }: { c: Credenciales }) {
   const [lugares, setLugares] = useState<LugarPropio[]>([])
   const [frecuentes, setFrecuentes] = useState<Frecuente[]>([])
   const [abierto, setAbierto] = useState(false)
-  const [marcar, setMarcar] = useState<{ lat: number; lon: number; sugerido?: string } | null>(null)
+  const [marcar, setMarcar] = useState<{ lat: number; lon: number; sugerido?: string; nombre?: string } | null>(null)
+  // Mobile 2.19: dónde estás (en vivo), las zonas privadas, la hoja de un lugar e «Ir a…».
+  const [yo, setYo] = useState<Yo | null>(null)
+  const [ubicacion, setUbicacion] = useState<EstadoUbicacion>('buscando')
+  const [reintento, setReintento] = useState(0)
+  const [reloj, setReloj] = useState(Date.now())
+  const [zonas, setZonas] = useState<ZonaPrivada[]>([])
+  const [sitio, setSitio] = useState<Sitio | null>(null)
+  const [irA, setIrA] = useState(false)
+  useEffect(() => { const x = setInterval(() => setReloj(Date.now()), 5000); return () => clearInterval(x) }, [])
+  useEffect(() => { const x = AppState.addEventListener('change', (e) => { if (e === 'active') setReintento((n) => n + 1) }); return () => x.remove() }, [])
+  useEffect(() => {
+    let vivo = true
+    let sub: { remove: () => void } | null = null
+    void (async () => {
+      try {
+        const L = await import('expo-location')
+        if (!(await L.getForegroundPermissionsAsync()).granted) { if (vivo) setUbicacion('sinPermiso'); return }
+        if (!(await L.hasServicesEnabledAsync())) { if (vivo) setUbicacion('gpsApagado'); return }
+        const ult = await L.getLastKnownPositionAsync().catch(() => null)
+        if (ult && vivo) setYo({ lat: ult.coords.latitude, lon: ult.coords.longitude, precision: ult.coords.accuracy ?? null, en: ult.timestamp })
+        const w = await L.watchPositionAsync({ accuracy: L.Accuracy.High, timeInterval: 3000, distanceInterval: 3 }, (x) => {
+          setYo({ lat: x.coords.latitude, lon: x.coords.longitude, precision: x.coords.accuracy ?? null, en: x.timestamp })
+          setUbicacion('ok')
+        })
+        if (vivo) sub = w
+        else w.remove()
+      } catch { if (vivo) setUbicacion('gpsApagado') }
+    })()
+    return () => { vivo = false; sub?.remove() }
+  }, [reintento])
+  const activarUbicacion = async () => {
+    const L = await import('expo-location')
+    if (ubicacion === 'gpsApagado') { await L.enableNetworkProviderAsync().catch(() => Linking.openSettings()) }
+    else { const p = await L.requestForegroundPermissionsAsync(); if (!p.granted && !p.canAskAgain) void Linking.openSettings() }
+    setReintento((n) => n + 1)
+  }
+  const centrarEnMi = () => { if (yo) camara.current?.easeTo({ center: [yo.lon, yo.lat], zoom: Math.max(zoom.current, 16), padding: MARGEN, duration: 600 }) }
+  const abrirParada = (p: ParadaMapa, n: number) => setSitio({ lat: p.lat, lon: p.lon, parada: p, titulo: p.lugar ?? `Parada ${n}`, sub: `${hora(p.desde)}–${hora(p.hasta)} · ${dur(p.minutos)}` })
   // El primer dibujo de cada rango encuadra el mapa; los que siguen (cada minuto, al sincronizar) no te mueven.
   const ajustar = useRef(true)
 
@@ -88,6 +141,7 @@ export function Mapa({ c }: { c: Credenciales }) {
 
   const traerLugares = useCallback(async () => {
     try { const r = await traerLugaresPropios(c); setLugares(r.lugares); setFrecuentes(r.frecuentes) } catch { /* sin red: la próxima */ }
+    try { setZonas((await traerPrivacidad(c)).zonas) } catch { /* sin red o servidor viejo */ }
   }, [c])
 
   useEffect(() => { ajustar.current = true; void traer() }, [traer])
@@ -111,8 +165,11 @@ export function Mapa({ c }: { c: Credenciales }) {
       paradas: coleccion((datos?.dia.paradas ?? []).map((p, i) => puntoGeo(p, { n: String(i + 1), i, txt: `${p.lugar ? p.lugar + ' · ' : ''}${hora(p.desde)}–${hora(p.hasta)}` }))),
       lugares: coleccion(lugares.map((l) => puntoGeo(l, { txt: l.nombre }))),
       frecuentes: coleccion(frecuentes.map((f, i) => puntoGeo(f, { i }))),
+      zonas: coleccion(zonas.map((z, i) => puntoGeo(z, { i, txt: `🔒 ${z.nombre}`, ...radioEnPixeles(z.lat, z.radio) }))),
+      yo: coleccion(yo ? [puntoGeo(yo, { ...radioEnPixeles(yo.lat, Math.max(5, yo.precision ?? 0)) })] : []),
     }
-  }, [datos, lugares, frecuentes, t])
+  }, [datos, lugares, frecuentes, zonas, yo, t])
+  const viejo = yo ? reloj - yo.en > 60_000 : true
 
   // Encuadrar: todo el recorrido del rango (o tu primer lugar si no hay recorrido). Solo la primera vez de cada rango.
   useEffect(() => {
@@ -163,6 +220,14 @@ export function Mapa({ c }: { c: Credenciales }) {
       >
         <Camera ref={camara} initialViewState={{ center: [-3.6, 40.2], zoom: 5 }} maxZoom={19} />
 
+        <GeoJSONSource id="zonas" data={capas.zonas} onPress={(e) => {
+          const z = zonas[Number(e.nativeEvent.features[0]?.properties?.i)]
+          if (z) setSitio({ lat: z.lat, lon: z.lon, zona: z, titulo: `🔒 ${z.nombre}`, sub: 'Zona privada' })
+        }}>
+          <Layer id="zonas-circulo" type="circle" paint={{ 'circle-radius': RADIO_METROS, 'circle-color': t.tenue, 'circle-opacity': 0.25, 'circle-stroke-color': t.tenue, 'circle-stroke-width': 1 }} />
+          <Layer id="zonas-texto" type="symbol" minzoom={13} layout={{ 'text-field': ['get', 'txt'], 'text-font': LETRA_MAPA, 'text-size': 12 }} paint={halo} />
+        </GeoJSONSource>
+
         <GeoJSONSource id="frecuentes" data={capas.frecuentes} onPress={(e) => {
           const i = Number(e.nativeEvent.features[0]?.properties?.i)
           const f = frecuentes[i]
@@ -183,16 +248,21 @@ export function Mapa({ c }: { c: Credenciales }) {
         </GeoJSONSource>
 
         <GeoJSONSource id="paradas" data={capas.paradas} onPress={(e) => {
-          const g = e.nativeEvent.features[0]?.geometry
-          if (g?.type === 'Point') ir({ lon: g.coordinates[0], lat: g.coordinates[1] })
-          setAbierto(true)
+          const i = Number(e.nativeEvent.features[0]?.properties?.i)
+          const p = datos?.dia.paradas[i]
+          if (p) { ir(p); abrirParada(p, i + 1) }
         }}>
           <Layer id="paradas-punto" type="circle" paint={{ 'circle-radius': 13, 'circle-color': t.acento, 'circle-stroke-color': t.fondo, 'circle-stroke-width': 2 }} />
           <Layer id="paradas-numero" type="symbol" layout={{ 'text-field': ['get', 'n'], 'text-font': LETRA_MAPA, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }} paint={{ 'text-color': t.sobreAcento }} />
           <Layer id="paradas-texto" type="symbol" minzoom={15} layout={etiqueta} paint={halo} />
         </GeoJSONSource>
 
-        <GeoJSONSource id="lugares" data={capas.lugares}>
+        <GeoJSONSource id="lugares" data={capas.lugares} onPress={(e) => {
+          const l = lugares.find((x) => x.nombre === e.nativeEvent.features[0]?.properties?.txt)
+          if (l) setSitio({ lat: l.lat, lon: l.lon, lugar: l, titulo: l.nombre, sub: TIPOS.find((x) => x.clave === l.tipo)?.nombre })
+        }}>
+          {/* Casi invisible: para poder tocar el lugar (el ícono es un Marker, que no recibe el toque). */}
+          <Layer id="lugares-toque" type="circle" paint={{ 'circle-radius': 18, 'circle-color': t.fondo, 'circle-opacity': 0.01 }} />
           <Layer id="lugares-texto" type="symbol" minzoom={14} layout={etiqueta} paint={halo} />
         </GeoJSONSource>
         {lugares.map((l) => (
@@ -200,6 +270,11 @@ export function Mapa({ c }: { c: Credenciales }) {
             <Text style={[LETRA.titulo, s.icono]}>{iconoDe(l.tipo)}</Text>
           </Marker>
         ))}
+
+        <GeoJSONSource id="yo" data={capas.yo}>
+          <Layer id="yo-precision" type="circle" paint={{ 'circle-radius': RADIO_METROS, 'circle-color': t.acento, 'circle-opacity': 0.12, 'circle-stroke-width': 0 }} />
+          <Layer id="yo-punto" type="circle" paint={{ 'circle-radius': 8, 'circle-color': viejo ? t.tenue : t.acento, 'circle-stroke-color': t.texto, 'circle-stroke-width': 3 }} />
+        </GeoJSONSource>
       </Map>
 
       <View style={s.arriba} pointerEvents="box-none">
@@ -214,6 +289,22 @@ export function Mapa({ c }: { c: Credenciales }) {
             </Pressable>
           ))}
         </View>
+      </View>
+      <Pressable
+        onPress={ubicacion === 'sinPermiso' || ubicacion === 'gpsApagado' ? () => void activarUbicacion() : centrarEnMi}
+        hitSlop={AREA_EXTRA} style={[s.vivo, { backgroundColor: t.panel, borderColor: ubicacion === 'ok' && !viejo ? t.acento : ubicacion === 'buscando' ? t.linea : t.mal }]}
+        accessibilityRole="button"
+      >
+        <View style={[s.punto, { backgroundColor: ubicacion === 'ok' && !viejo ? t.acento : ubicacion === 'buscando' ? t.tenue : t.mal }]} />
+        <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>
+          {ubicacion === 'sinPermiso' ? 'Ubicación sin permiso · Activar' : ubicacion === 'gpsApagado' ? 'GPS apagado · Prender'
+            : !yo ? 'Buscando dónde estás…' : viejo ? `Sin señal · último ${haceCuanto(yo.en, reloj)}` : `Vos · ${haceCuanto(yo.en, reloj)}${yo.precision ? ` · ±${Math.round(yo.precision)} m` : ''}`}
+        </Text>
+      </Pressable>
+      <View style={s.lado} pointerEvents="box-none">
+        <Pressable onPress={centrarEnMi} disabled={!yo} style={[s.redondo, { backgroundColor: t.panel, borderColor: t.linea, opacity: yo ? 1 : 0.5 }]} accessibilityRole="button" accessibilityLabel="Centrar en mí"><Text style={[LETRA.titulo, { color: t.acento }]}>◎</Text></Pressable>
+        <Pressable onPress={() => setIrA(true)} style={[s.redondo, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel="Ir a un lugar"><Text style={[LETRA.titulo, { color: t.acento }]}>➤</Text></Pressable>
+        <Pressable onPress={() => (yo ? setSitio({ lat: yo.lat, lon: yo.lon, aqui: true, titulo: 'Donde estás', sub: haceCuanto(yo.en, reloj) }) : avisar('Todavía no sé dónde estás'))} style={[s.redondo, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel="Nota donde estás"><Text style={LETRA.titulo}>📝</Text></Pressable>
       </View>
       {aviso ? (
         <Pressable onPress={() => setAviso(null)} style={[s.aviso, { backgroundColor: t.panel, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel="Cerrar el aviso">
@@ -242,7 +333,7 @@ export function Mapa({ c }: { c: Credenciales }) {
               <Text style={[LETRA.chica, { color: t.tenue }]}>┅ sin pasos</Text>
             </View>
             {datos?.momentos.length ? datos.momentos.slice(0, 200).map((x, i) => (
-              <Pressable key={i} onPress={() => (x.tipo === 'parada' ? ir(x) : ir(x.a, x.b))} style={[s.momento, { borderColor: t.linea }]} accessibilityRole="button">
+              <Pressable key={i} onPress={() => { if (x.tipo === 'parada') { ir(x); abrirParada(x, x.n) } else ir(x.a, x.b) }} style={[s.momento, { borderColor: t.linea }]} accessibilityRole="button">
                 <Text style={LETRA.titulo}>{x.tipo === 'parada' ? '📍' : x.pasos ? '🚶' : '🚗'}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={[LETRA.cuerpo, { color: t.texto, fontWeight: '600' }]} numberOfLines={1}>
@@ -251,8 +342,8 @@ export function Mapa({ c }: { c: Credenciales }) {
                   <Text style={[LETRA.chica, { color: t.tenue }]}>{rango === 'semana' || rango === 'mes' ? `${new Date(x.desde).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} · ` : ''}{hora(x.desde)}–{hora(x.hasta)} · {dur(x.minutos)}</Text>
                 </View>
                 {x.tipo === 'parada' && !x.lugar ? (
-                  <Pressable onPress={() => setMarcar({ lat: x.lat, lon: x.lon })} style={s.nombrar} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Marcar este lugar">
-                    <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>Marcar</Text>
+                  <Pressable onPress={() => abrirParada(x, x.n)} style={s.nombrar} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Nombrar esta parada">
+                    <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>Nombrar</Text>
                   </Pressable>
                 ) : null}
               </Pressable>
@@ -264,17 +355,19 @@ export function Mapa({ c }: { c: Credenciales }) {
       </View>
 
       <MarcarLugar c={c} lugar={marcar} cerrar={(ok) => { setMarcar(null); if (ok) { void traerLugares(); void traer() } }} />
+      <HojaLugar c={c} sitio={sitio} yo={yo} lugares={lugares} avisar={avisar} nuevoLugar={setMarcar} cerrar={(cambio) => { setSitio(null); if (cambio) { void traerLugares(); void traer() } }} />
+      <IrA visible={irA} yo={yo} lugares={lugares} cerrar={() => setIrA(false)} elegir={(x) => { setIrA(false); setSitio(x); camara.current?.easeTo({ center: [x.lon, x.lat], zoom: Math.max(zoom.current, 15), padding: MARGEN, duration: 600 }) }} />
     </View>
   )
 }
 
 /** Marcar un lugar (casa, trabajo, una empresa…): queda como lugar tuyo en Deprocast, con su tipo. */
-function MarcarLugar({ c, lugar, cerrar }: { c: Credenciales; lugar: { lat: number; lon: number; sugerido?: string } | null; cerrar: (ok: boolean) => void }) {
+function MarcarLugar({ c, lugar, cerrar }: { c: Credenciales; lugar: { lat: number; lon: number; sugerido?: string; nombre?: string } | null; cerrar: (ok: boolean) => void }) {
   const t = useTema()
   const [nombre, setNombre] = useState('')
   const [tipo, setTipo] = useState<TipoLugar>('otro')
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { setNombre(''); setTipo('otro'); setError(null) }, [lugar])
+  useEffect(() => { setNombre(lugar?.nombre ?? ''); setTipo('otro'); setError(null) }, [lugar])
   const guardar = async () => {
     if (!lugar) return
     const n = nombre.trim() || TIPOS.find((x) => x.clave === tipo)!.nombre
@@ -312,7 +405,10 @@ const s = StyleSheet.create({
   punto: { width: ESP(2) + 2, height: ESP(2) + 2, borderRadius: ESP(2) },
   rangos: { marginLeft: 'auto', flexDirection: 'row', borderWidth: 1, borderRadius: 999, padding: ESP(1), elevation: 3 },
   rango: { minHeight: TOQUE - ESP(3), minWidth: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 999, paddingHorizontal: ESP(2) },
-  aviso: { position: 'absolute', top: ESP(16), left: ESP(3), right: ESP(3), minHeight: TOQUE, justifyContent: 'center', borderWidth: 1, borderRadius: 12, padding: ESP(3), elevation: 3 },
+  vivo: { position: 'absolute', top: ESP(15), left: ESP(3), maxWidth: '80%', minHeight: TOQUE - ESP(2), flexDirection: 'row', alignItems: 'center', gap: ESP(2), borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), elevation: 3 },
+  lado: { position: 'absolute', right: ESP(3), top: ESP(28), gap: ESP(2) },
+  redondo: { minHeight: TOQUE, width: TOQUE + ESP(1), height: TOQUE + ESP(1), borderRadius: 999, borderWidth: 1, alignItems: 'center', justifyContent: 'center', elevation: 3 },
+  aviso: { position: 'absolute', top: ESP(28), left: ESP(3), right: ESP(17), minHeight: TOQUE, justifyContent: 'center', borderWidth: 1, borderRadius: 12, padding: ESP(3), elevation: 3 },
   hoja: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: ESP(4), paddingBottom: ESP(2), elevation: 8 },
   cabeza: { minHeight: TOQUE + ESP(2), justifyContent: 'center', gap: ESP(2), paddingTop: ESP(2) },
   asa: { alignSelf: 'center', width: ESP(10), height: ESP(1), borderRadius: ESP(1) },

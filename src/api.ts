@@ -167,6 +167,13 @@ export const cabeceraDe = (c: Credenciales) => ({ authorization: `Bearer ${c.tok
 export type TipoLugar = 'casa' | 'trabajo' | 'empresa' | 'tienda' | 'destino' | 'frecuente' | 'otro'
 export type LugarPropio = { id: number; nombre: string; lat: number; lon: number; tipo: TipoLugar | null }
 export const traerLugaresPropios = (c: Credenciales) => pedir<{ frecuentes: Frecuente[]; lugares: LugarPropio[] }>(c, 'lugares')
+// ─── Mobile 2.19 (Fragua #371, #372): notas atadas a un lugar y las zonas privadas ──
+export type NotaLugar = { id: number; titulo: string; texto: string; fecha: string | null; en: number }
+export const traerNotasCerca = (c: Credenciales, lat: number, lon: number, radio = 250) => pedir<{ notas: NotaLugar[] }>(c, `notas?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&radio=${radio}`)
+export type ZonaPrivada = { nombre: string; lat: number; lon: number; radio: number }
+export type Privacidad = { zonas: ZonaPrivada[]; franjas: { desde: string; hasta: string }[]; pausadoHasta: number | null }
+export const traerPrivacidad = (c: Credenciales) => pedir<Privacidad>(c, 'privacidad')
+export const cambiarPrivacidad = (c: Credenciales, b: { que: 'zona' | 'quitar_zona'; nombre: string; lat?: number; lon?: number; radio?: number }) => pedir<Privacidad>(c, 'privacidad', { method: 'POST', body: JSON.stringify(b) })
 export const marcarLugar = (c: Credenciales, l: { nombre: string; lat: number; lon: number; tipo: TipoLugar }) => pedir<{ id: number; nombre: string; tipo: TipoLugar | null }>(c, 'lugares', { method: 'POST', body: JSON.stringify(l) })
 
 // ─── Mobile 2.1: ánimo, sueños y carga ──────────────────────────────────

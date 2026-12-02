@@ -39,3 +39,29 @@ test('Mobile 2.18 · el Menú lista lo que se hace en cada módulo, La Fragua y 
   assert.equal(mensajeRapido('nota', '  '), null)
   assert.match(mensajeRapido('informe')!, /^Informe del día/)
 })
+
+test('Mobile 2.19 · ir a un lugar: estimado, link de navegación, lo cercano y las zonas en metros', async () => {
+  const m = await import('../src/logica/mapa.ts')
+  const a = { lat: 39.47, lon: -0.376 }, b = { lat: 39.48, lon: -0.376 } // ~1,1 km
+  const pie = m.estimado(a, b, 'pie', new Date('2026-12-02T18:00:00').getTime())
+  assert.equal(pie.km, 1.4)
+  assert.equal(pie.minutos, 19)
+  assert.equal(pie.llegada, '18:19')
+  assert.ok(m.estimado(a, b, 'bus').minutos > m.estimado(a, b, 'auto').minutos)
+  assert.equal(m.urlNavegar(b, 'bus'), 'https://www.google.com/maps/dir/?api=1&destination=39.480000,-0.376000&travelmode=transit')
+  assert.match(m.urlNavegar('Vicente Mortes 3, Paterna', 'pie'), /destination=Vicente%20Mortes%203%2C%20Paterna&travelmode=walking$/)
+  assert.deepEqual(m.cercanos([{ n: 'lejos', ...b }, { n: 'cerca', lat: 39.4701, lon: -0.376 }], a).map((x) => x.n), ['cerca', 'lejos'])
+  const r = m.radioEnPixeles(0, 156_543.03)
+  assert.ok(Math.abs(r.p0 - 1) < 1e-9 && Math.abs(r.p22 - 2 ** 22) < 1e-3)
+  assert.equal(m.haceCuanto(1000, 6000), 'hace 5 s')
+  assert.equal(m.haceCuanto(null), 'sin dato')
+})
+
+test('Mobile 2.19 · la tarjeta del Soñador: las piezas A y B como bloques y el resto aparte', async () => {
+  const { piezasDeTarjeta } = await import('../src/logica/validar.ts')
+  const r = piezasDeTarjeta('Entre la huerta y el código · A: «Sembrar en otoño, notas largas de un título muy largo» [#123] · B: «El refactor de La Fragua» [#456]')
+  assert.deepEqual(r.piezas, [{ lado: 'A', titulo: 'Sembrar en otoño, notas largas de un título muy largo', id: 123 }, { lado: 'B', titulo: 'El refactor de La Fragua', id: 456 }])
+  assert.equal(r.resto, 'Entre la huerta y el código')
+  assert.deepEqual(piezasDeTarjeta(null), { resto: '', piezas: [] })
+  assert.equal(piezasDeTarjeta('Solo un motivo').resto, 'Solo un motivo')
+})
