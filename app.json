@@ -107,7 +107,8 @@
           "color": "#0f1012"
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-font"
     ],
     "scheme": "deprocast",
     "extra": {

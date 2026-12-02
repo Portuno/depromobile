@@ -63,13 +63,14 @@ test('Mobile 1.0 · bloque 3: todo lo que se toca mide al menos 44 px (o tiene �
   }
 })
 
-test('Mobile 1.0 · bloque 3: el contraste se lee al sol (AA, 4,5:1) en claro y en oscuro', () => {
+test('Mobile 1.0 · bloque 3 (2.15: cada tema): el contraste se lee al sol (AA, 4,5:1)', () => {
   const tema = leer('src/tema.ts')
-  const paleta = (nombre: string) => Object.fromEntries([...new RegExp(`const ${nombre} = \\{([^}]*)\\}`).exec(tema)![1].matchAll(/(\w+): '(#[0-9a-f]{6})'/g)].map((x) => [x[1], x[2]]))
+  const colores = (cuerpo: string) => Object.fromEntries([...cuerpo.matchAll(/(\w+): '(#[0-9a-f]{6})'/g)].map((x) => [x[1], x[2]]))
+  const paletas: [string, Record<string, string>][] = [['DEPROCAST', colores(/const DEPROCAST = \{([^}]*)\}/.exec(tema)![1])], ...[...tema.matchAll(/nombre: '([^']+)',\s*colores: \{([^}]*)\}/g)].map((x): [string, Record<string, string>] => [x[1], colores(x[2])])]
+  assert.equal(paletas.length, 3, 'Deprocast, General romano y Frutiger Aero')
   const lum = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
   const ratio = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
-  for (const n of ['OSCURO', 'CLARO']) {
-    const t = paleta(n)
+  for (const [n, t] of paletas) {
     for (const [a, b] of [['texto', 'fondo'], ['tenue', 'fondo'], ['tenue', 'panel'], ['acento', 'fondo'], ['sobreAcento', 'acento'], ['mal', 'fondo']]) {
       assert.ok(ratio(t[a], t[b]) >= 4.5, `${n}: ${a} sobre ${b} = ${ratio(t[a], t[b]).toFixed(1)}`)
     }

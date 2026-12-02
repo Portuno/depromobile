@@ -262,7 +262,7 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
         <Pressable onPress={adjuntar} style={s.icono} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Mandar fotos o videos">
           <Text style={[LETRA.titulo, { color: t.acento }]}>📎</Text>
         </Pressable>
-        <TextInput ref={entrada} onFocus={() => setEnfocada(true)} onBlur={() => setEnfocada(false)} style={[s.entrada, { color: t.texto }]} value={texto} onChangeText={setTexto} placeholder="Escribile a Mastropiero…" placeholderTextColor={t.tenue} multiline keyboardAppearance={t.fondo === '#0f1012' ? 'dark' : 'light'} />
+        <TextInput ref={entrada} onFocus={() => setEnfocada(true)} onBlur={() => setEnfocada(false)} style={[s.entrada, { color: t.texto }]} value={texto} onChangeText={setTexto} placeholder="Escribile a Mastropiero…" placeholderTextColor={t.tenue} multiline keyboardAppearance="dark" />
         {texto.trim() ? (
           <Pressable onPress={mandar} style={[s.enviar, { backgroundColor: t.acento }]} accessibilityRole="button" accessibilityLabel="Enviar">
             <Text style={[LETRA.titulo, { color: t.sobreAcento, fontWeight: '700' }]}>↑</Text>

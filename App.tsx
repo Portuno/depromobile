@@ -71,7 +71,14 @@ import { Conexiones } from './src/pantallas/Conexiones'
 import { Cartel } from './src/cartel'
 import { EscuchaGlobal, useEscuchaGlobal } from './src/escuchaGlobal'
 import { type Modulo, MODULOS, BARRA, vecinoEnBarra } from './src/modulos'
-import { ESP, LETRA, TOQUE, useTema } from './src/tema'
+import { ESP, LETRA, TOQUE, fijarTema, fuentesCargadas, useTema, type NombreTema } from './src/tema'
+import { useFonts } from 'expo-font'
+import { Cinzel_700Bold } from '@expo-google-fonts/cinzel/700Bold'
+import { EBGaramond_400Regular } from '@expo-google-fonts/eb-garamond/400Regular'
+import { EBGaramond_700Bold } from '@expo-google-fonts/eb-garamond/700Bold'
+import { IstokWeb_400Regular } from '@expo-google-fonts/istok-web/400Regular'
+import { IstokWeb_700Bold } from '@expo-google-fonts/istok-web/700Bold'
+import { leerAjuste } from './src/almacen'
 
 // Los errores sin atrapar se reportan a Deprocast (Mobile 2.5): se arregla sin tener el teléfono en la mano.
 instalarReporteDeErrores()
@@ -79,6 +86,10 @@ instalarReporteDeErrores()
 export default function App() {
   const t = useTema()
   const [c, setC] = useState<Credenciales | null | undefined>(undefined)
+  // Mobile 2.15: el tema elegido (guardado en el teléfono) y las fuentes de los temas.
+  const [fuentes] = useFonts({ Cinzel_700Bold, EBGaramond_400Regular, EBGaramond_700Bold, IstokWeb_400Regular, IstokWeb_700Bold })
+  useEffect(() => { if (fuentes) fuentesCargadas() }, [fuentes])
+  useEffect(() => { void leerAjuste('tema').then((n) => { if (n) fijarTema(n as NombreTema) }).catch(() => {}) }, [])
   const [modulo, setModulo] = useState<Modulo>('inicio')
   // La transición (Mobile 2.13): el módulo nuevo entra desde el lado hacia el que te moviste en la barra.
   const entrada = useRef(new Animated.Value(1)).current
@@ -175,7 +186,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[s.raiz, { backgroundColor: t.fondo }]}>
-      <StatusBar style="auto" />
+      <StatusBar style="light" />
       {!c ? <Vincular alVincular={(x) => { setC(x); setRescate(true) }} /> : rescate ? <Rescate c={c} alTerminar={() => setRescate(false)} /> : items.length ? (
         <Compartir c={c} items={items} resolviendo={compartido.isResolving} listo={(m) => { compartido.clearSharedPayloads(); setModulo('hoy'); setCartel(m) }} />
       ) : (

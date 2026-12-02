@@ -49,7 +49,7 @@
 - **Mandar audio:** mantener apretado el micrófono, como en WhatsApp (además de la charla en vivo).
 - **Pedidos rápidos:** «armame un doc de…», «redactá un mail a…», «investigá…».
 
-### 5. Temas (OTA)
+### 5. Temas (OTA) · hecho (2.15)
 - **Ajustes → Tema:**
   - **Deprocast:** el actual.
   - **General romano:** púrpura imperial y oro, mármol, letras capitales tipo inscripción (Cinzel), laureles en los títulos.

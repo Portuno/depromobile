@@ -13,7 +13,8 @@ import { GRUPOS, MODULOS, type Modulo } from '../modulos'
 import { pasosDeHoy } from '../pasos'
 import { recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
-import { ESP, LETRA, TOQUE, useTema } from '../tema'
+import { AREA_EXTRA, ESP, LETRA, TEMAS, TOQUE, fijarTema, useNombreTema, useTema, type NombreTema } from '../tema'
+import { fijarAjuste } from '../almacen'
 import { buscarActualizacion, versionActual } from '../actualizar'
 
 const hora = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
@@ -24,6 +25,7 @@ type Estado = { validar: number; pasos: number; recorrido: boolean; audios: { n:
 export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo) => void; desvincular: () => void }) {
   const t = useTema()
   const e = useEscuchaGlobal()
+  const tema = useNombreTema()
   const [x, setX] = useState<Estado | null>(null)
   const [sincronizando, setSincronizando] = useState(false)
   const [actualizando, setActualizando] = useState<string | null>(null)
@@ -109,6 +111,14 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
           <Text style={[LETRA.cuerpo, { color: t.acento, fontWeight: '700' }]}>⤓</Text>
         </Pressable>
         <View style={[s.separador, { backgroundColor: t.linea }]} />
+        <View style={s.temas}>
+          {(Object.keys(TEMAS) as NombreTema[]).map((n) => (
+            <Pressable key={n} onPress={() => fijarTema(n, (x) => void fijarAjuste('tema', x))} style={[s.temaChip, { borderColor: tema === n ? t.acento : t.linea, backgroundColor: tema === n ? t.acento : 'transparent' }]} hitSlop={AREA_EXTRA} accessibilityRole="radio" accessibilityState={{ selected: tema === n }}>
+              <Text style={[LETRA.chica, { color: tema === n ? t.sobreAcento : t.texto, fontWeight: '700' }]}>{TEMAS[n].nombre}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={[s.separador, { backgroundColor: t.linea }]} />
         <Pressable onPress={desvincular} style={s.renglon} accessibilityRole="button">
           <Text style={[LETRA.cuerpo, { color: t.mal }]}>Desvincular</Text>
         </Pressable>
@@ -128,4 +138,6 @@ const s = StyleSheet.create({
   caja: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   renglon: { minHeight: TOQUE + ESP(2), flexDirection: 'row', alignItems: 'center', paddingHorizontal: ESP(4), gap: ESP(3) },
   separador: { height: 1 },
+  temas: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2), padding: ESP(4) },
+  temaChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), paddingVertical: ESP(2) },
 })
