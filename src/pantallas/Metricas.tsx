@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { traerMetricas, type Credenciales, type Metricas as MetricasApi } from '../api'
+import { traerMetricas, traerSitios, type Credenciales, type Metricas as MetricasApi, type SitiosDia } from '../api'
 import { fijarAjuste, leerAjuste } from '../almacen'
 import { exportarYAvisar } from '../exportar'
 import { MODULOS, type Modulo } from '../modulos'
@@ -13,17 +13,23 @@ import { sincronizar } from '../sincronizar'
 import { ESP, LETRA, TOQUE, useTema } from '../tema'
 
 const CACHE = 'metricas_cache'
+const CACHE_SITIOS = 'sitios_cache'
 
 export function Metricas({ c }: { c: Credenciales }) {
   const t = useTema()
   const [m, setM] = useState<MetricasApi | null>(null)
+  const [sitios, setSitios] = useState<SitiosDia | null>(null)
   const [cargando, setCargando] = useState(false)
   const [exportando, setExportando] = useState<string | null>(null)
   const traer = useCallback(async () => {
     setCargando(true)
-    try { await sincronizar(c).catch(() => null); const x = await traerMetricas(c, 30); setM(x); void fijarAjuste(CACHE, JSON.stringify(x)) } catch { /* sin red */ } finally { setCargando(false) }
+    try { await sincronizar(c).catch(() => null); const [x, y] = await Promise.all([traerMetricas(c, 30), traerSitios(c).catch(() => null)]); setM(x); void fijarAjuste(CACHE, JSON.stringify(x)); if (y) { setSitios(y); void fijarAjuste(CACHE_SITIOS, JSON.stringify(y)) } } catch { /* sin red */ } finally { setCargando(false) }
   }, [c])
-  useEffect(() => { void leerAjuste(CACHE).then((g) => { if (g) try { setM(JSON.parse(g)) } catch { /* roto */ } }); void traer() }, [traer])
+  useEffect(() => {
+    void leerAjuste(CACHE).then((g) => { if (g) try { setM(JSON.parse(g)) } catch { /* roto */ } })
+    void leerAjuste(CACHE_SITIOS).then((g) => { if (g) try { setSitios(JSON.parse(g)) } catch { /* roto */ } })
+    void traer()
+  }, [traer])
 
   const exportar = async (que: 'metricas' | 'validar' | 'diario') => { setExportando(que); await exportarYAvisar(c, que); setExportando(null) }
   const ultimos = m?.dias.slice(-14) ?? []
@@ -65,6 +71,18 @@ export function Metricas({ c }: { c: Credenciales }) {
             <View key={x.modulo} style={s.renglon}>
               <Text style={[LETRA.cuerpo, s.flex, { color: t.texto }]} numberOfLines={1}>{nombre(x.modulo)}</Text>
               <Text style={[LETRA.chica, { color: t.tenue }]}>{x.minutos} min · {x.veces}×</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {sitios?.visitas ? (
+        <View style={[s.tarjeta, { backgroundColor: t.panel, borderColor: t.linea }]}>
+          <Text style={[LETRA.chica, { color: t.tenue }]}>🌐 Sitios hoy · {sitios.visitas} visitas, {sitios.minutos} min</Text>
+          {sitios.dominios.slice(0, 8).map((d) => (
+            <View key={d.dominio} style={s.renglon}>
+              <Text style={[LETRA.cuerpo, s.flex, { color: t.texto }]} numberOfLines={1}>{d.dominio}</Text>
+              <Text style={[LETRA.chica, { color: t.tenue }]}>{d.minutos} min · {d.veces}×</Text>
             </View>
           ))}
         </View>

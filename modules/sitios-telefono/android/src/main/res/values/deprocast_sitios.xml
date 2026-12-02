@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="deprocast_sitios_descripcion">Deprocast anota los sitios que visitás en el navegador (Chrome, Brave, Firefox, Edge, Samsung, Opera, Vivaldi, DuckDuckGo) leyendo solo la barra de direcciones. Nunca lee lo que hay en la página ni lo que escribís, y no ve ninguna otra app. Las direcciones van a tu Deprocast, para el Diario del día y Métricas.</string>
+</resources>

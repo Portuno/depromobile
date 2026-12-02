@@ -37,6 +37,7 @@ import { atenderRespuesta, registrarManana } from './src/manana'
 import { registrarContexto } from './src/contexto'
 import { registrarSonando } from './src/sonando'
 import { registrarComunicaciones } from './src/comunicaciones'
+import { registrarSitios } from './src/sitios'
 import { Animo } from './src/pantallas/Animo'
 import { Sueno } from './src/pantallas/Sueno'
 import { Diario } from './src/pantallas/Diario'
@@ -165,6 +166,7 @@ export default function App() {
     registrarContexto()
     registrarSonando()
     registrarComunicaciones()
+    registrarSitios()
     registrarUsoApp()
     registrarRun(c)
     void refrescarGeovallas(c, { forzar: true }).catch(() => {})

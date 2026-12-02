@@ -1,0 +1,8 @@
+{
+  "name": "sitios-telefono",
+  "version": "0.1.0",
+  "description": "Los sitios que visita en los navegadores del teléfono (Android, con un servicio de accesibilidad que lee solo la barra de direcciones).",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT"
+}

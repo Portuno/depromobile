@@ -197,6 +197,11 @@ export const mandarEscuchas = (c: Credenciales, escuchas: { en: number; tema: st
 export const mandarLlamadas = (c: Credenciales, llamadas: { en: number; numero: string | null; nombre: string | null; tipo: string; duracionS: number }[]) => pedir<{ nuevas: number }>(c, 'llamadas', { method: 'POST', body: JSON.stringify({ llamadas }) })
 export const mandarRecibidos = (c: Credenciales, mensajes: { en: number; app: string; remitente: string; conversacion: string | null; grupo: boolean }[]) => pedir<{ nuevos: number }>(c, 'recibidos', { method: 'POST', body: JSON.stringify({ mensajes }) })
 
+// ─── Mobile 2.17: los sitios que visita en los navegadores del teléfono ──
+export type SitiosDia = { fecha: string; visitas: number; minutos: number; dominios: { dominio: string; veces: number; minutos: number }[]; ultimas: { en: number; url: string; dominio: string; minutos: number; navegador: string | null }[] }
+export const mandarSitios = (c: Credenciales, sitios: { url: string; desde: number; hasta: number; navegador?: string }[]) => pedir<{ nuevos: number }>(c, 'sitios', { method: 'POST', body: JSON.stringify({ sitios }) })
+export const traerSitios = (c: Credenciales, fecha?: string) => pedir<SitiosDia>(c, `sitios${fecha ? `?fecha=${fecha}` : ''}`)
+
 // ─── Mobile 2.5: la run, las compras, lo que pide un lugar y el estado ──
 export type Banda = { id: number; titulo: string; detalle: string | null; categoria: string | null; inicio: string; fin: string; minutos: number | null; estado: string; nota: string | null }
 export type RunTelefono = { run: { id: number; fecha: string; inicio: string; fin: string; estado: string } | null; bandas: Banda[]; ahora: number | null; siguiente: number | null; hechas: number }

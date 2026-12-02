@@ -10,13 +10,14 @@ import { abrirPermisoUso, hayModuloUso, tienePermisoUso } from '../uso'
 import { abrirPermisoPagos, hayPagos, tienePermisoPagos } from '../pagos'
 import { hayLlamadas, tienePermisoLlamadas } from '../../modules/registro-llamadas'
 import { pedirPermisoLlamadas } from '../comunicaciones'
+import { abrirInfoApp, abrirPermisoSitios, haySitios, tienePermisoSitios } from '../../modules/sitios-telefono'
 import { hayAtajo, ofrecerAtajo, puedeOfrecerAtajo } from '../../modules/atajo-dictado'
 import { ajustesCaptura, energiaYRed, guardarAjustesCaptura } from '../captura'
 import { AJUSTES_INICIALES, type Ajustes } from '../logica/captura'
 import { ESP, LETRA, TOQUE, useTema } from '../tema'
 
 type Permiso = 'concedido' | 'pendiente' | 'negado' | 'no hace falta'
-type Funcion = { clave: 'audio' | 'ubicacion' | 'pasos' | 'uso' | 'pagos' | 'fotos' | 'llamadas' | 'mensajes'; titulo: string; capta: string; para: string; permiso: string }
+type Funcion = { clave: 'audio' | 'ubicacion' | 'pasos' | 'uso' | 'pagos' | 'fotos' | 'llamadas' | 'mensajes' | 'sitios'; titulo: string; capta: string; para: string; permiso: string }
 
 const FUNCIONES: Funcion[] = [
   { clave: 'audio', titulo: 'Micrófono', capta: 'Tu voz, en tramos cortos (se cortan al dejar de hablar, al cambiar de app o al minuto), también con la pantalla apagada.', para: 'El dictado (va al chat de Hoy) y la escucha (notas de voz). El audio se sube y se transcribe, y queda guardado en el teléfono (módulo Audios).', permiso: 'Micrófono' },
@@ -26,6 +27,7 @@ const FUNCIONES: Funcion[] = [
   { clave: 'pagos', titulo: 'Avisos de pago', capta: 'Los avisos de las apps de pago y banco (Mercado Pago, Belo, el banco) que traen un monto. Android da acceso a todas las notificaciones: el teléfono ignora el resto sin guardarlo.', para: 'Que tus gastos y cobros entren solos al Monedero, para firmar en un toque.', permiso: 'Acceso a notificaciones (se da una vez en los ajustes de Android)' },
   { clave: 'llamadas', titulo: 'Llamadas', capta: 'Quién te llamó o a quién llamaste, cuándo, cuánto duró y si fue perdida. Nunca lo que se habló.', para: 'El último contacto de cada persona, a quién le debés una llamada y tus llamadas en el Diario del día.', permiso: 'Registro de llamadas' },
   { clave: 'mensajes', titulo: 'Quién te escribe', capta: 'El remitente, la app y si es un grupo de cada mensaje que llega (WhatsApp, Telegram, Instagram, Signal, Messenger, SMS). Nunca el texto.', para: 'Saber de quién supiste y de quién no, y ver tus mensajes por hora en el Diario del día.', permiso: 'Acceso a notificaciones (el mismo de los pagos)' },
+  { clave: 'sitios', titulo: 'Sitios que visitás', capta: 'La dirección de cada página que abrís en el navegador (Chrome, Brave, Firefox, Edge, Samsung, Opera, Vivaldi, DuckDuckGo) y cuánto te quedaste. Solo la barra de direcciones: nunca la página ni lo que escribís, y ninguna otra app.', para: 'Ver en qué se fue el tiempo en el navegador: en el Diario del día y en Métricas.', permiso: 'Accesibilidad (se prende una vez en los ajustes de Android)' },
   { clave: 'fotos', titulo: 'Fotos nuevas', capta: 'Cada foto que sacás con la cámara, sola, con su hora (no las capturas de pantalla ni lo que te llega por WhatsApp). Suben solo con wifi.', para: 'Que las comidas, los tickets y la balanza se anoten solos, y que lo demás quede leído en tu corpus y en tu Drive, sin llenar Hoy.', permiso: 'Fotos y videos' },
 ]
 
@@ -45,6 +47,7 @@ export function Captura({ cerrar }: { cerrar: () => void }) {
     p.pagos = !hayPagos() ? 'no hace falta' : tienePermisoPagos() ? 'concedido' : 'pendiente'
     p.llamadas = !hayLlamadas() ? 'no hace falta' : tienePermisoLlamadas() ? 'concedido' : 'pendiente'
     p.mensajes = !hayPagos() ? 'no hace falta' : tienePermisoPagos() ? 'concedido' : 'pendiente'
+    p.sitios = !haySitios() ? 'no hace falta' : tienePermisoSitios() ? 'concedido' : 'pendiente'
     try { p.fotos = de(await (await import('expo-media-library/legacy')).getPermissionsAsync()) } catch { p.fotos = 'pendiente' }
     try { p.avisos = de(await (await import('expo-notifications')).getPermissionsAsync()) } catch { p.avisos = 'pendiente' }
     setPermisos(p)
@@ -62,6 +65,7 @@ export function Captura({ cerrar }: { cerrar: () => void }) {
   const pedir = async (clave: Funcion['clave'] | 'avisos') => {
     if (clave === 'uso') return void abrirPermisoUso()
     if (clave === 'pagos' || clave === 'mensajes') return void abrirPermisoPagos()
+    if (clave === 'sitios') return void abrirPermisoSitios()
     if (clave === 'llamadas') { await pedirPermisoLlamadas(); return void leerPermisos() }
     if (permisos[clave] === 'negado') return void Linking.openSettings()
     try {
@@ -105,6 +109,10 @@ export function Captura({ cerrar }: { cerrar: () => void }) {
                 <Pressable onPress={() => pedir(f.clave)} style={s.boton} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>{p === 'negado' ? 'Abrir ajustes' : 'Dar permiso'}</Text></Pressable>
               ) : null}
             </View>
+            {f.clave === 'sitios' && p === 'pendiente' ? (
+              // Android 13+: a una app instalada fuera de la tienda le bloquea la accesibilidad hasta «Permitir ajustes restringidos».
+              <Pressable onPress={() => abrirInfoApp()} style={s.boton} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>¿Bloqueado? Info de la app → ⋮ → Permitir ajustes restringidos</Text></Pressable>
+            ) : null}
             {f.clave === 'ubicacion' ? (
               <View style={s.fila}>
                 <Text style={[LETRA.chica, { color: t.texto, flex: 1 }]}>Solo las paradas (un lugar donde te quedaste 5 minutos o más), no toda la traza</Text>

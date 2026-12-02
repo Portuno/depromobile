@@ -57,11 +57,12 @@
     (Frutiger es paga: una libre parecida).
 - La colorimetría sale de un solo lugar (tema.ts): un tema nuevo es un archivo.
 
-### 6. Métricas y exportar a Drive (OTA) · hecho (2.16), menos los sitios (falta decidir)
+### 6. Métricas y exportar a Drive (OTA) · hecho (2.16); los sitios, 2.17 con el APK 1.8.0
 - **Métricas de la app:** cuántas veces la abrís, qué módulos usás, cuánto tiempo, las rachas como dato.
 - **Exportar a tu Drive** (no al compartir del teléfono): métricas, lo cribado y lo que falta, el Diario del día.
 - **Qué hacés en el celu fuera de Deprocast:** apps (ya se capta) y sitios. Android no da el historial del navegador;
-  opciones: un servicio de accesibilidad (ve las URLs, intrusivo, **APK**) o compartir a mano. Decidir.
+  se eligió el servicio de accesibilidad (APK 1.8.0): lee solo la barra de direcciones de los navegadores, nunca la
+  página ni lo que escribe; va al Diario del día y a Métricas.
 
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara

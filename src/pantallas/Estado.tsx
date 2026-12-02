@@ -44,6 +44,7 @@ export function Estado({ c, irA }: { c: Credenciales; irA: (m: Modulo) => void }
       { nombre: 'Carga', valor: hace(u.carga), bien: u.carga ? fresco(u.carga, 1) : null },
       { nombre: 'Llamadas', valor: hace(u.llamadas), bien: null },
       { nombre: 'Quién te escribe', valor: hace(u.mensajes), bien: null },
+      { nombre: 'Sitios', valor: hace(u.sitios), bien: null },
       { nombre: 'Fotos nuevas', valor: fotos ? `mirando desde ${new Date(Number(fotos)).toLocaleDateString('es-AR')}` : 'sin empezar', bien: fotos ? true : null },
       { nombre: 'Lugares vigilados', valor: `${geo}`, bien: null },
       { nombre: 'Tarea de fondo', valor: fondo ? 'registrada' : 'no registrada', bien: fondo },
