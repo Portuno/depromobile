@@ -17,23 +17,30 @@
  * - Mantener apretado 🎙 graba un audio, como en WhatsApp: al soltar se manda (Mastropiero lo lee como un mensaje). Un
  *   toque sigue siendo la charla en vivo.
  * - Con la caja vacía y el teclado abierto, los pedidos rápidos: Doc, Mail, Investigar.
+ *
+ * Mobile 2.18 (Fragua #354, #355):
+ * - Un botón grande, «Acciones», que al apretarlo despliega seis chicas: audio (un toque graba, otro manda), gasto,
+ *   comida, nota, la banda de ahora e informe.
+ * - ＋ en la fila de escritura abre la bandeja de adjuntar, en su lugar (empuja el chat, no lo tapa): galería, foto,
+ *   video, documento, audio y ubicación. Lo escrito va como nota.
+ * - El lugar del teclado lo deja la app entera (App.tsx), así la barra de abajo sigue a la vista con el chat abierto.
  */
 import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio'
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
 import { useAltoTeclado } from '../teclado'
 import { cabeceraDe, urlAdjunto, type Credenciales } from '../api'
 import { archivosEnCola, encolar, encolarVoz, estadoSincro, leerChat, type ArchivoEnCola, type EstadoSincro, type MensajeLocal } from '../almacen'
-import { elegirArchivos } from '../archivos'
+import { elegirArchivos, type Origen } from '../archivos'
+import { AccionRapida, pedirInforme } from '../acciones'
 import { iconoArchivo, partesDe } from '../logica/adjuntos'
 import { PEDIDOS } from '../logica/markdown'
 import { Markdown } from '../markdown'
 import { alCambiar, sincronizar } from '../sincronizar'
 import { VIEJO_MS } from '../logica/sincro'
-import type { Modulo } from '../modulos'
+import type { Modulo, Rapida } from '../modulos'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 import { useEscuchaGlobal } from '../escuchaGlobal'
 import { callar, decir } from '../voz'
@@ -53,7 +60,7 @@ async function abrirAdjunto(c: Credenciales, archivo: string, nombre: string) {
   await shareAsync(f.uri, { dialogTitle: nombre })
 }
 
-export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) => void; dictar?: number }) {
+export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Credenciales; irA: (m: Modulo) => void; dictar?: number; bandeja?: number }) {
   const t = useTema()
   const escucha = useEscuchaGlobal()
   const [enVoz, setEnVoz] = useState(false)
@@ -86,9 +93,15 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
   const [grabando, setGrabando] = useState<number | null>(null)
   const [ahora, setAhora] = useState(Date.now())
   useEffect(() => { if (grabando == null) return; const x = setInterval(() => setAhora(Date.now()), 250); return () => clearInterval(x) }, [grabando])
-  // El teclado (1.0.1): la pantalla le deja su lugar abajo, así lo que escribís queda a la vista.
+  // El teclado (1.0.1): la app le deja su lugar abajo (App.tsx); acá solo se baja al último mensaje.
   const teclado = useAltoTeclado()
-  const bordes = useSafeAreaInsets()
+  // Mobile 2.18: la bandeja de adjuntar, el botón de acciones y su hoja.
+  const [bandeja, setBandeja] = useState(false)
+  const [acciones, setAcciones] = useState(false)
+  const [rapida, setRapida] = useState<Rapida | null>(null)
+  useEffect(() => { if (abrirBandeja) setBandeja(true) }, [abrirBandeja])
+  const [aviso, setAviso] = useState<string | null>(null)
+  useEffect(() => { if (!aviso) return; const x = setTimeout(() => setAviso(null), 2500); return () => clearTimeout(x) }, [aviso])
   useEffect(() => { if (teclado) setTimeout(() => lista.current?.scrollToEnd({ animated: true }), 50) }, [teclado])
 
   const pintar = useCallback(async () => {
@@ -123,8 +136,10 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
     void sincronizar(c)
   }
 
-  const empezarNota = () => {
+  const [aToque, setAToque] = useState(false)
+  const empezarNota = (toque = false) => {
     if (escucha.activa || nota.current) return
+    setAToque(toque)
     const inicio = Date.now()
     const listo = (async () => {
       const p = await requestRecordingPermissionsAsync()
@@ -137,13 +152,15 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
     nota.current = { inicio, listo }
     setGrabando(inicio)
   }
-  const soltarNota = async () => {
+  const soltarNota = async (mandarla = true) => {
     const n = nota.current
     if (!n) return
     nota.current = null
     setGrabando(null)
+    setAToque(false)
     if (!(await n.listo)) return
     await grabadora.stop().catch(() => {})
+    if (!mandarla) return
     const uri = grabadora.uri
     const fin = Date.now()
     // Menos de un segundo es un toque que se estiró: no se manda.
@@ -159,27 +176,39 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
     await escucha.empezar()
   }
 
-  /** 📎: la galería o la cámara. Lo escrito va como nota del archivo (no como mensaje aparte). */
-  const adjuntar = () => {
-    const elegir = async (camara: boolean) => {
-      const nota = texto.trim() || null
-      const res = await elegirArchivos(c, { camara, nota })
-      if (res.encolados && nota) setTexto('')
-      if (res.aviso) Alert.alert('Fotos y videos', res.aviso)
-      void pintar()
+  /** ＋: lo elegido entra a la cola; lo escrito va como nota del archivo (no como mensaje aparte). */
+  const adjuntar = async (de: Origen | 'lugar') => {
+    setBandeja(false)
+    const nota = texto.trim() || null
+    if (de === 'lugar') {
+      try {
+        const L = await import('expo-location')
+        if (!(await L.requestForegroundPermissionsAsync()).granted) return void setAviso('Sin permiso de ubicación')
+        const p = await L.getCurrentPositionAsync({ accuracy: L.Accuracy.Balanced })
+        await encolar(`📍 Estoy acá: https://maps.google.com/?q=${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}${nota ? `\n${nota}` : ''}`)
+        if (nota) setTexto('')
+        void pintar(); void sincronizar(c)
+      } catch { setAviso('No encontré dónde estás') }
+      return
     }
-    Alert.alert('Mandar a Deprocast', texto.trim() ? 'Lo que escribiste va como nota.' : undefined, [
-      { text: 'Galería', onPress: () => void elegir(false) },
-      { text: 'Cámara', onPress: () => void elegir(true) },
-      { text: 'Cancelar', style: 'cancel' },
-    ])
+    const res = await elegirArchivos(c, { de, nota })
+    if (res.encolados && nota) setTexto('')
+    if (res.aviso) setAviso(res.aviso)
+    void pintar()
+  }
+
+  const hacer = (h: 'audio' | Rapida | 'informe') => {
+    setAcciones(false)
+    if (h === 'audio') return empezarNota(true)
+    if (h === 'informe') { void pedirInforme(c).then(pintar); return setAviso('Informe pedido') }
+    setRapida(h)
   }
 
   const viejo = sincro.sincronizadoEn != null && Date.now() - sincro.sincronizadoEn > VIEJO_MS
   const abrir = useCallback((archivo: string, nombre: string) => { void abrirAdjunto(c, archivo, nombre).catch((e) => Alert.alert('No pude abrirlo', e instanceof Error ? e.message : String(e))) }, [c])
 
   return (
-    <View style={[s.raiz, { backgroundColor: t.fondo, paddingBottom: teclado ? Math.max(0, teclado - bordes.bottom) : 0 }]}>
+    <View style={[s.raiz, { backgroundColor: t.fondo }]}>
       {sincro.error ? (
         <View style={[s.franja, { borderColor: t.linea }]}>
           <Text style={[LETRA.chica, { color: t.mal, flex: 1 }]} numberOfLines={1}>Sin conexión{sincro.sincronizadoEn ? ` · lo de las ${hora(sincro.sincronizadoEn)}` : ''}</Text>
@@ -236,8 +265,44 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
       />
       {grabando != null ? (
         <View style={[s.franja, { borderColor: t.linea }]}>
-          <Text style={[LETRA.chica, { color: t.mal, fontWeight: '700', flex: 1 }]}>● {Math.max(0, Math.floor((ahora - grabando) / 1000))} s · soltá para mandar</Text>
+          <Text style={[LETRA.chica, { color: t.mal, fontWeight: '700', flex: 1 }]}>● {Math.max(0, Math.floor((ahora - grabando) / 1000))} s{aToque ? '' : ' · soltá para mandar'}</Text>
+          {aToque ? (
+            <>
+              <Pressable onPress={() => void soltarNota(false)} style={s.accion} hitSlop={AREA_EXTRA} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.tenue, fontWeight: '700' }]}>Descartar</Text></Pressable>
+              <Pressable onPress={() => void soltarNota(true)} style={[s.mandarAudio, { backgroundColor: t.acento }]} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.sobreAcento, fontWeight: '700' }]}>■ Mandar</Text></Pressable>
+            </>
+          ) : null}
         </View>
+      ) : null}
+      {aviso ? <Text style={[LETRA.chica, s.avisoLinea, { color: t.tenue }]}>{aviso}</Text> : null}
+      {bandeja ? (
+        <View style={[s.bandeja, { borderColor: t.linea, backgroundColor: t.panel }]}>
+          {([['galeria', '🖼', 'Galería'], ['foto', '📷', 'Foto'], ['video', '🎥', 'Video'], ['documento', '📄', 'Documento'], ['audio', '🎧', 'Audio'], ['lugar', '📍', 'Ubicación']] as const).map(([de, icono, nombre]) => (
+            <Pressable key={de} onPress={() => void adjuntar(de)} style={({ pressed }) => [s.opcion, { borderColor: t.linea, backgroundColor: pressed ? t.linea : t.fondo }]} accessibilityRole="button" accessibilityLabel={nombre}>
+              <Text style={LETRA.titulo}>{icono}</Text>
+              <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]}>{nombre}</Text>
+            </Pressable>
+          ))}
+          {texto.trim() ? <Text style={[LETRA.chica, s.notaBandeja, { color: t.tenue }]}>con tu nota</Text> : null}
+        </View>
+      ) : !enfocada && grabando == null ? (
+        acciones ? (
+          <View style={s.acciones}>
+            {([['audio', '🎙', 'Audio'], ['gasto', '💶', 'Gasto'], ['comida', '🍽', 'Comida'], ['nota', '📝', 'Nota'], ['banda', '⏱', 'Banda'], ['informe', '📋', 'Informe']] as const).map(([h, icono, nombre]) => (
+              <Pressable key={h} onPress={() => hacer(h)} style={({ pressed }) => [s.chica, { borderColor: t.linea, backgroundColor: pressed ? t.linea : t.panel }]} accessibilityRole="button" accessibilityLabel={nombre}>
+                <Text style={LETRA.cuerpo}>{icono}</Text>
+                <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]}>{nombre}</Text>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => setAcciones(false)} style={s.plegar} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Cerrar acciones">
+              <Text style={[LETRA.chica, { color: t.tenue, fontWeight: '700' }]}>▾</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable onPress={() => setAcciones(true)} style={({ pressed }) => [s.grande, { backgroundColor: t.acento, opacity: pressed ? 0.85 : 1 }]} accessibilityRole="button" accessibilityLabel="Acciones: audio, gasto, comida, nota, banda, informe">
+            <Text style={[LETRA.cuerpo, { color: t.sobreAcento, fontWeight: '700' }]}>⚡ Acciones</Text>
+          </Pressable>
+        )
       ) : null}
       {enfocada && !texto ? (
         <View style={s.pedidos}>
@@ -259,8 +324,8 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
         </View>
       ) : null}
       <View style={[s.compositor, { borderColor: t.linea, backgroundColor: t.panel }]}>
-        <Pressable onPress={adjuntar} style={s.icono} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityLabel="Mandar fotos o videos">
-          <Text style={[LETRA.titulo, { color: t.acento }]}>📎</Text>
+        <Pressable onPress={() => { setBandeja((b) => !b); setAcciones(false) }} style={[s.mas, { backgroundColor: bandeja ? t.acento : t.fondo, borderColor: t.linea }]} hitSlop={AREA_EXTRA} accessibilityRole="button" accessibilityState={{ expanded: bandeja }} accessibilityLabel="Adjuntar">
+          <Text style={[LETRA.titulo, { color: bandeja ? t.sobreAcento : t.acento, fontWeight: '700' }]}>{bandeja ? '✕' : '＋'}</Text>
         </Pressable>
         <TextInput ref={entrada} onFocus={() => setEnfocada(true)} onBlur={() => setEnfocada(false)} style={[s.entrada, { color: t.texto }]} value={texto} onChangeText={setTexto} placeholder="Escribile a Mastropiero…" placeholderTextColor={t.tenue} multiline keyboardAppearance="dark" />
         {texto.trim() ? (
@@ -268,12 +333,13 @@ export function Hoy({ c, irA, dictar = 0 }: { c: Credenciales; irA: (m: Modulo) 
             <Text style={[LETRA.titulo, { color: t.sobreAcento, fontWeight: '700' }]}>↑</Text>
           </Pressable>
         ) : (
-          <Pressable onPress={() => { if (!nota.current) void charlar() }} onLongPress={empezarNota} onPressOut={() => void soltarNota()} delayLongPress={250} style={[s.enviar, { backgroundColor: escucha.activa || grabando != null ? t.mal : t.fondo, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel={escucha.activa ? 'Dejar de charlar en vivo' : 'Charlar en vivo (mantené apretado para grabar un audio)'}>
+          <Pressable onPress={() => { if (!nota.current) void charlar() }} onLongPress={() => empezarNota(false)} onPressOut={() => void soltarNota()} delayLongPress={250} style={[s.enviar, { backgroundColor: escucha.activa || grabando != null ? t.mal : t.fondo, borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel={escucha.activa ? 'Dejar de charlar en vivo' : 'Charlar en vivo (mantené apretado para grabar un audio)'}>
             <Text style={[LETRA.titulo, { color: escucha.activa || grabando != null ? t.sobreAcento : t.acento }]}>{escucha.activa ? '■' : grabando != null ? '●' : '🎙'}</Text>
           </Pressable>
         )}
       </View>
       <VerFoto c={c} foto={foto} cerrar={() => setFoto(null)} />
+      <AccionRapida c={c} tipo={rapida} cerrar={(m) => { setRapida(null); if (m) setAviso(m); void pintar() }} />
     </View>
   )
 }
@@ -345,7 +411,16 @@ const s = StyleSheet.create({
   mini: { width: 44, height: 44, borderRadius: 8, borderWidth: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', opacity: 0.7 },
   miniImagen: { width: '100%', height: '100%' },
   compositor: { flexDirection: 'row', alignItems: 'flex-end', gap: ESP(2), margin: ESP(3), borderWidth: 1, borderRadius: 24, padding: ESP(1) },
-  icono: { minHeight: TOQUE, minWidth: TOQUE, justifyContent: 'center', alignItems: 'center' },
+  mas: { minHeight: TOQUE, minWidth: TOQUE, justifyContent: 'center', alignItems: 'center', borderRadius: 22, borderWidth: 1 },
+  bandeja: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(3), marginHorizontal: ESP(3), marginTop: ESP(2), padding: ESP(3), borderWidth: 1, borderRadius: 16 },
+  opcion: { flexBasis: '30%', flexGrow: 1, minHeight: TOQUE * 2, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: ESP(1) },
+  notaBandeja: { width: '100%', textAlign: 'center' },
+  grande: { minHeight: TOQUE, marginHorizontal: ESP(3), marginTop: ESP(2), borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2), marginHorizontal: ESP(3), marginTop: ESP(2) },
+  chica: { flexBasis: '30%', flexGrow: 1, minHeight: TOQUE, flexDirection: 'row', gap: ESP(1), borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  plegar: { width: '100%', minHeight: TOQUE / 2, alignItems: 'center', justifyContent: 'center' },
+  mandarAudio: { minHeight: TOQUE - ESP(2), justifyContent: 'center', borderRadius: 999, paddingHorizontal: ESP(3) },
+  avisoLinea: { textAlign: 'center', paddingTop: ESP(2) },
   entrada: { ...LETRA.cuerpo, flex: 1, maxHeight: 140, minHeight: TOQUE, paddingHorizontal: ESP(1), paddingVertical: ESP(2) },
   enviar: { minHeight: TOQUE, minWidth: TOQUE, justifyContent: 'center', alignItems: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'transparent' },
   visor: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', justifyContent: 'center', padding: ESP(3), gap: ESP(3) },

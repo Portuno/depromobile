@@ -51,3 +51,64 @@ export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
 ]
 /** Los del Menú, en orden (todos los de los grupos). */
 export const EN_MENU: Modulo[] = GRUPOS.flatMap((g) => g.modulos)
+
+/**
+ * Lo rápido (Mobile 2.18): se hace en una hoja chica sin entrar al módulo. dictar e informe no abren hoja: dictar va a Hoy
+ * con la escucha prendida; informe le pide a Mastropiero cómo va el día.
+ */
+export type Rapida = 'gasto' | 'compras' | 'comida' | 'nota' | 'banda'
+export type Hacer = Rapida | 'dictar' | 'informe' | 'adjuntar'
+export type Accion = { nombre: string; icono?: string; hacer?: Hacer }
+
+/**
+ * Lo que se puede hacer adentro de cada módulo (Fragua #356): el Menú lo muestra debajo de cada uno, así nada se
+ * descubre por casualidad. Las que tienen «hacer» se hacen desde el Menú mismo; las otras abren el módulo.
+ */
+export const ACCIONES: Record<Modulo, Accion[]> = {
+  inicio: [{ nombre: 'Lo de ahora' }, { nombre: 'Lo pendiente' }],
+  hoy: [{ nombre: 'Audio', icono: '🎙', hacer: 'dictar' }, { nombre: 'Adjuntar', icono: '📎', hacer: 'adjuntar' }, { nombre: 'Nota', icono: '📝', hacer: 'nota' }, { nombre: 'Comida', icono: '🍽', hacer: 'comida' }, { nombre: 'Informe', icono: '📋', hacer: 'informe' }, { nombre: 'Doc' }, { nombre: 'Mail' }, { nombre: 'Investigar' }],
+  calendario: [{ nombre: 'Agenda 7 o 30 días' }, { nombre: 'Evento rápido', icono: '＋' }],
+  run: [{ nombre: 'Banda de ahora', icono: '⏱', hacer: 'banda' }, { nombre: 'Hecha · a medias · no' }, { nombre: 'El día entero' }],
+  diario: [{ nombre: 'Tu día en orden' }, { nombre: 'A tu Drive' }],
+  validar: [{ nombre: 'Responder la tanda' }, { nombre: 'Buscar' }, { nombre: 'A tu Drive' }],
+  buscar: [{ nombre: 'Todo Deprocast' }],
+  semana: [{ nombre: 'Tus 7 días' }, { nombre: 'Promedios' }],
+  musica: [{ nombre: 'Sonando' }, { nombre: '24 horas' }, { nombre: 'La semana' }, { nombre: 'Tu gusto' }],
+  actividad: [{ nombre: 'Pasos' }, { nombre: 'Uso del teléfono' }],
+  sueno: [{ nombre: 'Anotar lo que soñaste' }],
+  animo: [{ nombre: 'Cómo venís, 1 a 5' }],
+  respirar: [{ nombre: 'Ejercicios guiados' }],
+  plata: [{ nombre: 'Gasto', icono: '💶', hacer: 'gasto' }, { nombre: 'Firmar avisos de pago' }, { nombre: 'El mes' }],
+  compras: [{ nombre: 'Sumar', icono: '🛒', hacer: 'compras' }, { nombre: 'Tachar en el súper' }],
+  gasto: [{ nombre: 'Saldo del mes' }, { nombre: 'Pausar o potenciar' }, { nombre: 'Cada llamada' }],
+  gente: [{ nombre: 'A quién le toca' }, { nombre: 'Llamadas y mensajes' }],
+  correo: [{ nombre: 'Lo importante' }, { nombre: 'Proponer respuesta' }, { nombre: 'Borrador en Gmail' }, { nombre: 'Listo' }],
+  mapa: [{ nombre: 'Recorrido' }, { nombre: 'Paradas' }, { nombre: 'Marcar lugar' }],
+  escucha: [{ nombre: 'Prender o apagar' }, { nombre: 'Tus charlas' }],
+  audios: [{ nombre: 'Escuchar' }, { nombre: 'Compartir' }],
+  estado: [{ nombre: 'Qué llega y cuándo' }],
+  conexiones: [{ nombre: 'Qué falla' }, { nombre: 'Reconectar' }],
+  metricas: [{ nombre: 'Tu uso' }, { nombre: 'Sitios' }, { nombre: 'A tu Drive' }],
+  captura: [{ nombre: 'Qué capta' }, { nombre: 'Apagar todo' }, { nombre: 'Dar permisos' }],
+  menu: [],
+}
+
+/**
+ * Lo que vive en la web (Fragua #352): La Fragua como entrada propia y los módulos que el teléfono no tiene. Cada uno
+ * abre su vista en Deprocast web (#vista); cada acción, la suya.
+ */
+export type EnWeb = { id: string; nombre: string; icono: string; vista: string; acciones: [string, string][] }
+export const FRAGUA: EnWeb = { id: 'fragua', nombre: 'La Fragua', icono: '🔥', vista: 'fragua', acciones: [['Propuestas', 'fragua'], ['Lo que espera forja', 'fragua'], ['Revisión', 'revision']] }
+export const WEB: EnWeb[] = [
+  { id: 'corpus', nombre: 'Corpus', icono: '📚', vista: 'corpus', acciones: [['Fuentes', 'corpus'], ['Entidades', 'entidades'], ['Cuadernos', 'cuadernos']] },
+  { id: 'liga', nombre: 'Liga', icono: '🏆', vista: 'liga', acciones: [['Roster', 'liga'], ['Sala', 'agsala'], ['Encargos', 'encargos'], ['Forja', 'forja']] },
+  { id: 'plan', nombre: 'Plan', icono: '🎯', vista: 'misiones', acciones: [['Misiones', 'misiones'], ['Línea', 'linea']] },
+  { id: 'salud', nombre: 'Salud', icono: '❤️', vista: 'salud', acciones: [['Comidas y peso', 'salud'], ['Sueños', 'suenos']] },
+  { id: 'aprender', nombre: 'Aprender', icono: '🎓', vista: 'aprender', acciones: [['Academia', 'aprender'], ['Idiomas', 'idiomas'], ['Criba', 'criba']] },
+  { id: 'mente', nombre: 'Mente', icono: '🧠', vista: 'meditacion', acciones: [['Meditación', 'meditacion'], ['Escalas', 'escalas'], ['Cápsulas', 'capsulas']] },
+  { id: 'crear', nombre: 'Crear', icono: '✍️', vista: 'taller', acciones: [['Taller', 'taller'], ['Librería', 'libreria'], ['Directo', 'directo']] },
+  { id: 'clientes', nombre: 'Clientes', icono: '💼', vista: 'discovery', acciones: [['Discovery', 'discovery'], ['Pistas', 'agpistas'], ['Extracciones', 'extracciones']] },
+  { id: 'informe', nombre: 'Informe', icono: '📋', vista: 'informe', acciones: [['De la semana', 'informe']] },
+]
+/** La dirección de una vista de la web (el servidor del teléfono, con su #vista). */
+export const urlWeb = (servidor: string, vista: string) => `${servidor.replace(/\/+$/, '').replace(/\/api.*$/, '')}/#${vista}`

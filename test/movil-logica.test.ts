@@ -165,7 +165,9 @@ test('Mobile 1.0.1: «solo las paradas» sube los puntos de una parada, descarta
 test('Mobile 1.0.1: el teclado ya no tapa lo que escribís; la ubicación va aparte de la escucha (pestaña Mapa, en segundo plano); la escucha dice qué hace sin saltar', async () => {
   const fs = await import('node:fs')
   const hoy = fs.readFileSync('src/pantallas/Hoy.tsx', 'utf8')
-  assert.match(hoy, /useAltoTeclado\(\)[\s\S]*paddingBottom: teclado \? Math\.max\(0, teclado - bordes\.bottom\)/)
+  // Mobile 2.18: el lugar del teclado lo deja la app entera (la barra de abajo queda a la vista con el chat abierto).
+  assert.match(fs.readFileSync('App.tsx', 'utf8'), /function ConTeclado[\s\S]*useAltoTeclado\(\)[\s\S]*paddingBottom: teclado \? Math\.max\(0, teclado - bordes\.bottom\)/)
+  assert.match(hoy, /useAltoTeclado\(\)/)
   assert.doesNotMatch(hoy, /KeyboardAvoidingView/)
   const e = fs.readFileSync('src/escucha.ts', 'utf8')
   assert.doesNotMatch(e, /expo-location|watchPositionAsync/, 'la escucha ya no maneja el GPS')

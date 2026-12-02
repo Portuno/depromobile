@@ -6,14 +6,15 @@
  * Se dibuja al instante con lo guardado (el tablero de la última vez) y se pone al día solo.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { traerTablero, type Credenciales, type RunTelefono, type Tablero } from '../api'
-import { encolarEvento, fijarAjuste, leerAjuste, leerChat } from '../almacen'
+import { fijarAjuste, leerAjuste, leerChat } from '../almacen'
+import { AccionRapida } from '../acciones'
 import { suenoPendiente } from '../manana'
 import { alCambiarRun, runGuardada } from '../run'
 import { faltan } from '../logica/run'
-import { avanceDeBanda, cuandoEs, gastoDe, itemsDeCompra, sonandoAhora } from '../logica/tablero'
-import { MODULOS, type Modulo } from '../modulos'
+import { avanceDeBanda, cuandoEs, sonandoAhora } from '../logica/tablero'
+import { MODULOS, type Modulo, type Rapida } from '../modulos'
 import { ultimoSonando, type UltimoSonando } from '../sonando'
 import { alCambiar, sincronizar } from '../sincronizar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
@@ -21,7 +22,6 @@ import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 const CACHE = 'tablero_cache'
 const fechaLarga = (ms: number) => new Date(ms).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
 
-type Rapida = 'gasto' | 'compras'
 const DIRECTOS: { m: Modulo; rapida?: Rapida | 'dictar' }[] = [
   { m: 'hoy', rapida: 'dictar' }, { m: 'plata', rapida: 'gasto' }, { m: 'compras', rapida: 'compras' },
   { m: 'validar' }, { m: 'buscar' }, { m: 'run' },
@@ -201,35 +201,6 @@ export function Inicio({ c, irA, dictar, avisar }: { c: Credenciales; irA: (m: M
   )
 }
 
-/** Lo rápido de mantener apretado: un gasto («12,50 café») o compras («pan, leche y huevos») en una línea. */
-function AccionRapida({ c, tipo, cerrar }: { c: Credenciales; tipo: Rapida | null; cerrar: (mensaje: string | null) => void }) {
-  const t = useTema()
-  const [texto, setTexto] = useState('')
-  useEffect(() => { if (tipo) setTexto('') }, [tipo])
-  const gasto = tipo === 'gasto' ? gastoDe(texto) : null
-  const items = tipo === 'compras' ? itemsDeCompra(texto) : []
-  const valido = tipo === 'gasto' ? !!gasto : items.length > 0
-  const guardar = async () => {
-    if (!valido) return
-    if (gasto) await encolarEvento('plata', { monto: -gasto.monto, descripcion: gasto.descripcion || 'Gasto', categoria: null })
-    else await encolarEvento('compras', { items: items.map((item) => ({ item })) })
-    void sincronizar(c)
-    cerrar(gasto ? `Anotado: −${gasto.monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : `A compras: ${items.join(', ')}`)
-  }
-  return (
-    <Modal visible={!!tipo} transparent animationType="slide" onRequestClose={() => cerrar(null)}>
-      <Pressable style={s.velo} onPress={() => cerrar(null)} />
-      <View style={[s.hoja, { backgroundColor: t.panel, borderColor: t.linea }]}>
-        <Text style={[LETRA.titulo, { color: t.texto, fontWeight: '700' }]}>{tipo === 'gasto' ? '💶 Gasto' : '🛒 Compras'}</Text>
-        <TextInput value={texto} onChangeText={setTexto} autoFocus onSubmitEditing={guardar} returnKeyType="done" placeholder={tipo === 'gasto' ? '12,50 café' : 'pan, leche y huevos'} placeholderTextColor={t.tenue} style={[s.campo, { color: t.texto, borderColor: t.linea }]} />
-        <Pressable onPress={guardar} disabled={!valido} style={[s.guardar, { backgroundColor: valido ? t.acento : t.linea }]} accessibilityRole="button">
-          <Text style={[LETRA.cuerpo, { color: valido ? t.sobreAcento : t.tenue, fontWeight: '700' }]}>Guardar</Text>
-        </Pressable>
-      </View>
-    </Modal>
-  )
-}
-
 const s = StyleSheet.create({
   raiz: { padding: ESP(4), gap: ESP(3), paddingBottom: ESP(8) },
   fecha: { textTransform: 'capitalize', letterSpacing: 1 },
@@ -243,8 +214,4 @@ const s = StyleSheet.create({
   cuadro: { flex: 1, minHeight: TOQUE * 2, borderWidth: 1, borderRadius: 16, padding: ESP(3), justifyContent: 'space-between' },
   directos: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(3) },
   directo: { flexBasis: '30%', flexGrow: 1, minHeight: TOQUE * 2, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: ESP(1) },
-  velo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  hoja: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, padding: ESP(5), gap: ESP(3), paddingBottom: ESP(9) },
-  campo: { ...LETRA.cuerpo, minHeight: TOQUE, borderWidth: 1, borderRadius: 10, paddingHorizontal: ESP(3) },
-  guardar: { minHeight: TOQUE + ESP(2), justifyContent: 'center', alignItems: 'center', borderRadius: 12 },
 })

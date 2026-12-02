@@ -10,6 +10,14 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const fechaDe = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Cuándo es, corto. Un evento de todo el día dice «hoy», «mañana» o el día. */
+/** Lo que va al chat de Hoy desde una acción rápida (Mobile 2.18): la comida, la nota y el informe. */
+export function mensajeRapido(tipo: 'comida' | 'nota' | 'informe', texto = ''): string | null {
+  const x = texto.trim()
+  if (tipo === 'informe') return 'Informe del día: cómo voy hasta ahora, qué hice, qué falta y qué sigue.'
+  if (!x) return null
+  return tipo === 'comida' ? `Comí: ${x}` : `Nota: ${x}`
+}
+
 export function cuandoEs(e: { fecha: string; hora: string | null }, ahora: number): string {
   const hoy = fechaDe(ahora)
   const manana = fechaDe(ahora + 86_400_000)

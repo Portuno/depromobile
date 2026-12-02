@@ -13,7 +13,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Animated, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { esPedidoDeDictado, pestanaDelLink } from './src/logica/atajo'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { ReactNode } from 'react'
+import { useAltoTeclado } from './src/teclado'
 import { StatusBar } from 'expo-status-bar'
 import { useIncomingShare } from 'expo-sharing'
 import { estadoRescate, leerCredenciales, olvidarCredenciales, type Credenciales } from './src/api'
@@ -130,6 +132,8 @@ export default function App() {
   const compartido = useIncomingShare()
   // El icono rápido «Dictar a Deprocast» (Fragua #300): abre la app por deprocast://dictar → Hoy con la escucha prendida.
   const [dictar, setDictar] = useState(0)
+  // Mobile 2.18: «Adjuntar» desde el Menú abre Hoy con la bandeja abierta.
+  const [bandeja, setBandeja] = useState(0)
   useEffect(() => {
     const ver = (url: string | null | undefined) => {
       if (esPedidoDeDictado(url)) { setModulo('hoy'); setDictar(Date.now()); return }
@@ -197,9 +201,10 @@ export default function App() {
         <Compartir c={c} items={items} resolviendo={compartido.isResolving} listo={(m) => { compartido.clearSharedPayloads(); setModulo('hoy'); setCartel(m) }} />
       ) : (
         <EscuchaGlobal c={c}>
+          <ConTeclado>
           <Animated.View style={[s.cuerpo, { opacity: entrada, transform: [{ translateX: entrada.interpolate({ inputRange: [0, 1], outputRange: [lado.current * 32, 0] }) }] }]} {...deslizar.panHandlers}>
             {modulo === 'inicio' ? <Inicio c={c} irA={setModulo} dictar={() => { setModulo('hoy'); setDictar(Date.now()) }} avisar={setCartel} />
-              : modulo === 'hoy' ? <Hoy c={c} irA={setModulo} dictar={dictar} />
+              : modulo === 'hoy' ? <Hoy c={c} irA={setModulo} dictar={dictar} bandeja={bandeja} />
               : modulo === 'calendario' ? <Calendario c={c} avisar={setCartel} />
               : modulo === 'correo' ? <Correo c={c} avisar={setCartel} />
               : modulo === 'musica' ? <Musica c={c} />
@@ -223,15 +228,26 @@ export default function App() {
               : modulo === 'actividad' ? <Actividad irA={setModulo} />
               : modulo === 'audios' ? <Audios />
               : modulo === 'captura' ? <Captura cerrar={() => { setModulo('menu'); void registrarFondo(); void registrarAvisos(c).catch(() => {}) }} />
-              : <Menu c={c} irA={setModulo} desvincular={desvincular} />}
+              : <Menu c={c} irA={setModulo} desvincular={desvincular} avisar={setCartel} dictar={() => { setModulo('hoy'); setDictar(Date.now()) }} adjuntar={() => { setModulo('hoy'); setBandeja(Date.now()) }} />}
           </Animated.View>
           <Barra actual={modulo} irA={setModulo} />
+          </ConTeclado>
         </EscuchaGlobal>
       )}
     </SafeAreaView>
     <Cartel texto={cartel} cerrar={cerrarCartel} />
     </SafeAreaProvider>
   )
+}
+
+/**
+ * El lugar del teclado (Mobile 2.18, Fragua #352): lo deja la app entera, no cada pantalla, así la barra de abajo queda
+ * a la vista (arriba del teclado) con el chat abierto y nada desaparece al escribir.
+ */
+function ConTeclado({ children }: { children: ReactNode }) {
+  const teclado = useAltoTeclado()
+  const bordes = useSafeAreaInsets()
+  return <View style={[s.cuerpo, { paddingBottom: teclado ? Math.max(0, teclado - bordes.bottom) : 0 }]}>{children}</View>
 }
 
 /** Los cuatro botones de abajo. Un módulo que no está en la barra ilumina «Menú». */

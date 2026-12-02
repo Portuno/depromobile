@@ -17,7 +17,6 @@ export function Sueno({ c, irA, avisar }: { c: Credenciales; irA: (m: Modulo) =>
   const [despertar, setDespertar] = useState<string | null>(null)
   useEffect(() => { void despertarDeHoy().then(setDespertar) }, [])
   const teclado = useAltoTeclado()
-  const bordes = useSafeAreaInsets()
 
   const guardar = async () => {
     const x = texto.trim()
@@ -29,7 +28,7 @@ export function Sueno({ c, irA, avisar }: { c: Credenciales; irA: (m: Modulo) =>
   const nada = async () => { await soltarSueno(); irA('hoy') }
 
   return (
-    <View style={[s.raiz, { backgroundColor: t.fondo, paddingBottom: teclado ? Math.max(0, teclado - bordes.bottom) + ESP(3) : ESP(5) }]}>
+    <View style={[s.raiz, { backgroundColor: t.fondo, paddingBottom: teclado ? ESP(3) : ESP(5) }]}>
       <Text style={[LETRA.grande, { color: t.texto, fontWeight: '700' }]}>¿Soñaste algo?</Text>
       {despertar ? <Text style={[LETRA.chica, { color: t.tenue }]}>Te despertaste a las {despertar}</Text> : null}
       <TextInput value={texto} onChangeText={setTexto} placeholder="Lo que te acuerdes, aunque sea una imagen suelta…" placeholderTextColor={t.tenue} multiline autoFocus style={[s.caja, { color: t.texto, borderColor: t.linea, backgroundColor: t.panel }]} />

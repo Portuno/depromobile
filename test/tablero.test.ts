@@ -27,3 +27,15 @@ test('Mobile 2.13 · acciones rápidas: un gasto y compras en una línea', () =>
   assert.deepEqual(tb.itemsDeCompra('pan, leche y huevos'), ['pan', 'leche', 'huevos'])
   assert.deepEqual(tb.itemsDeCompra(' yogur '), ['yogur'])
 })
+
+test('Mobile 2.18 · el Menú lista lo que se hace en cada módulo, La Fragua y lo de la web', async () => {
+  const { ACCIONES, EN_MENU, FRAGUA, WEB, urlWeb } = await import('../src/modulos.ts')
+  const { mensajeRapido } = await import('../src/logica/tablero.ts')
+  for (const m of EN_MENU) assert.ok(ACCIONES[m].length > 0, `${m} sin acciones`)
+  assert.equal(FRAGUA.vista, 'fragua')
+  assert.deepEqual(WEB.map((w) => w.id), ['corpus', 'liga', 'plan', 'salud', 'aprender', 'mente', 'crear', 'clientes', 'informe'])
+  assert.equal(urlWeb('https://deprocast.ejemplo.app/', 'fragua'), 'https://deprocast.ejemplo.app/#fragua')
+  assert.equal(mensajeRapido('comida', ' milanesa '), 'Comí: milanesa')
+  assert.equal(mensajeRapido('nota', '  '), null)
+  assert.match(mensajeRapido('informe')!, /^Informe del día/)
+})

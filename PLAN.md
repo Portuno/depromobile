@@ -64,6 +64,16 @@
   se eligió el servicio de accesibilidad (APK 1.8.0): lee solo la barra de direcciones de los navegadores, nunca la
   página ni lo que escribe; va al Diario del día y a Métricas.
 
+### 7. Lo que pidió La Fragua (2.18, con el APK 1.8.0) · hecho
+- **Menú (#356, #352):** todo a la vista, sin submenús ni «más»; debajo de cada módulo lo que se hace adentro (lo
+  rápido se hace desde el Menú mismo); La Fragua como entrada propia y lo que vive en la web (Corpus, Liga, Plan, Salud,
+  Aprender, Mente, Crear, Clientes, Informe), cada acción a su vista.
+- **Hoy (#354):** un botón grande «Acciones» que despliega seis chicas: audio de un toque, gasto, comida, nota, banda e
+  informe.
+- **Adjuntar (#355):** ＋ en la fila de escritura abre una bandeja en su lugar (no tapa el chat): galería, foto, video,
+  documento, audio y ubicación.
+- **El chat no borra nada (#352):** el lugar del teclado lo deja la app entera; la barra de abajo queda a la vista.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.

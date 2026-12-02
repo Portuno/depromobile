@@ -5,6 +5,7 @@
  * red, espera. Lo que hace Deprocast con cada uno (leerlo, anotarlo, transcribir el video) aparece en Hoy.
  */
 import * as ImagePicker from 'expo-image-picker'
+import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File, Paths } from 'expo-file-system'
 import { archivosEnCola, encolarArchivo, fallaArchivo, sacarArchivo } from './almacen'
 import { ErrorApi, subirArchivo, type Credenciales } from './api'
@@ -21,16 +22,30 @@ function carpeta(): Directory {
   return d
 }
 
+/** De dónde sale lo adjunto (Mobile 2.18): la galería, la cámara (foto o video), un documento o un audio del teléfono. */
+export type Origen = 'galeria' | 'foto' | 'video' | 'documento' | 'audio'
+
 /**
- * Abre la galería o la cámara y deja en la cola lo elegido. nota: lo que había escrito (va con el archivo). Devuelve
- * cuántos quedaron en la cola, o un aviso si no hay permiso.
+ * Abre la galería, la cámara o los archivos del teléfono y deja en la cola lo elegido. nota: lo que había escrito (va
+ * con el archivo). Devuelve cuántos quedaron en la cola, o un aviso si no hay permiso.
  */
-export async function elegirArchivos(c: Credenciales, o: { camara: boolean; nota?: string | null }): Promise<{ encolados: number; aviso: string | null }> {
-  const permiso = o.camara ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync()
-  if (!permiso.granted) return { encolados: 0, aviso: o.camara ? 'Sin permiso de cámara no puedo sacar la foto.' : 'Sin permiso a tus fotos no puedo elegirlas.' }
-  const opciones: ImagePicker.ImagePickerOptions = { mediaTypes: ['images', 'videos'], quality: 0.85, videoMaxDuration: 600, exif: false }
-  const r = o.camara ? await ImagePicker.launchCameraAsync(opciones) : await ImagePicker.launchImageLibraryAsync({ ...opciones, allowsMultipleSelection: true, selectionLimit: 20 })
-  if (r.canceled || !r.assets?.length) return { encolados: 0, aviso: null }
+export async function elegirArchivos(c: Credenciales, o: { de: Origen; nota?: string | null }): Promise<{ encolados: number; aviso: string | null }> {
+  type Elegido = { uri: string; fileName?: string | null; mimeType?: string | null; type?: string | null; duration?: number | null }
+  let elegidos: Elegido[] = []
+  if (o.de === 'documento' || o.de === 'audio') {
+    const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true, type: o.de === 'audio' ? 'audio/*' : '*/*' })
+    if (r.canceled || !r.assets?.length) return { encolados: 0, aviso: null }
+    elegidos = r.assets.map((a) => ({ uri: a.uri, fileName: a.name, mimeType: a.mimeType ?? null, type: 'file' }))
+  } else {
+    const camara = o.de !== 'galeria'
+    const permiso = camara ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (!permiso.granted) return { encolados: 0, aviso: camara ? 'Sin permiso de cámara.' : 'Sin permiso a tus fotos.' }
+    const opciones: ImagePicker.ImagePickerOptions = { mediaTypes: o.de === 'foto' ? ['images'] : o.de === 'video' ? ['videos'] : ['images', 'videos'], quality: 0.85, videoMaxDuration: 600, exif: false }
+    const r = camara ? await ImagePicker.launchCameraAsync(opciones) : await ImagePicker.launchImageLibraryAsync({ ...opciones, allowsMultipleSelection: true, selectionLimit: 20 })
+    if (r.canceled || !r.assets?.length) return { encolados: 0, aviso: null }
+    elegidos = r.assets
+  }
+  const r = { assets: elegidos }
   const conLugar = capta(await ajustesCaptura(), 'ubicacion')
   const p = conLugar ? ultimoPunto() : null
   const lugar = p && Date.now() - p.en < 15 * 60_000 ? { lat: p.lat, lon: p.lon } : { lat: null, lon: null }

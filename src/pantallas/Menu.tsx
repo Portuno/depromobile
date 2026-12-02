@@ -1,15 +1,21 @@
 /**
- * El Menú (Mobile 2.13): por tema (Mente, Cuerpo, Plata, Gente, Lugar, Teléfono), de a tres por fila.
+ * El Menú (Mobile 2.18, Fragua #356 y #352): todo a la vista, sin submenús ni «más». Arriba, La Fragua como entrada
+ * propia; después cada tema con sus módulos, y debajo de cada módulo lo que se puede hacer adentro (lo rápido se hace
+ * desde acá mismo: un gasto, compras, una comida, una nota, la banda, el informe, dictar o adjuntar). Al final, lo que vive
+ * en la web (Corpus, Liga, Plan, Salud, Aprender, Mente, Crear, Clientes, Informe), cada acción a su vista.
+ *
+ * Antes (Mobile 2.13): por tema (Mente, Cuerpo, Plata, Gente, Lugar, Teléfono), de a tres por fila.
  * Mobile 2.0: todos los módulos a un toque, cada uno con su estado en una línea (lo que
  * importa de un vistazo: si escucha, si anota el recorrido, cuántos pasos, cuánto espera tu ok). Abajo, lo del
  * teléfono: cuándo sincronizó, lo que espera salir, y desvincular.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Credenciales } from '../api'
 import { archivosEnCola, cuantoEnCola, estadoSincro, leerChat, resumenAudios } from '../almacen'
 import { useEscuchaGlobal } from '../escuchaGlobal'
-import { GRUPOS, MODULOS, type Modulo } from '../modulos'
+import { ACCIONES, FRAGUA, GRUPOS, MODULOS, WEB, urlWeb, type Accion, type EnWeb, type Modulo, type Rapida } from '../modulos'
+import { AccionRapida, pedirInforme } from '../acciones'
 import { pasosDeHoy } from '../pasos'
 import { recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
@@ -22,13 +28,14 @@ const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max
 
 type Estado = { validar: number; pasos: number; recorrido: boolean; audios: { n: number; bytes: number }; sincro: number | null; error: string | null; espera: number }
 
-export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo) => void; desvincular: () => void }) {
+export function Menu({ c, irA, desvincular, avisar, dictar, adjuntar }: { c: Credenciales; irA: (m: Modulo) => void; desvincular: () => void; avisar: (t: string) => void; dictar: () => void; adjuntar: () => void }) {
   const t = useTema()
   const e = useEscuchaGlobal()
   const tema = useNombreTema()
   const [x, setX] = useState<Estado | null>(null)
   const [sincronizando, setSincronizando] = useState(false)
   const [actualizando, setActualizando] = useState<string | null>(null)
+  const [rapida, setRapida] = useState<Rapida | null>(null)
 
   const leer = useCallback(async () => {
     const [chat, pasos, recorrido, audios, sincro, cola, archivos] = await Promise.all([leerChat(), pasosDeHoy(), recorridoPrendido(), resumenAudios(), estadoSincro(), cuantoEnCola(), archivosEnCola()])
@@ -67,30 +74,59 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
   }
   const resaltar = (m: Modulo) => (m === 'escucha' && e.activa) || (m === 'mapa' && !!x?.recorrido) || (m === 'validar' && !!x?.validar)
 
-  // Cada tema, de a tres por fila.
-  const enFilas = (ms: Modulo[]) => { const f: Modulo[][] = []; for (let i = 0; i < ms.length; i += 3) f.push(ms.slice(i, i + 3)); return f }
+  const accion = (m: Modulo, a: Accion) => {
+    if (!a.hacer) return irA(m)
+    if (a.hacer === 'dictar') return dictar()
+    if (a.hacer === 'adjuntar') return adjuntar()
+    if (a.hacer === 'informe') { void pedirInforme(c); avisar('Informe pedido: llega a Hoy'); return }
+    setRapida(a.hacer)
+  }
+  const abrirWeb = (vista: string) => void Linking.openURL(urlWeb(c.servidor, vista)).catch(() => avisar('No pude abrir la web'))
+
+  const Chip = ({ texto, rapido, onPress }: { texto: string; rapido: boolean; onPress: () => void }) => (
+    <Pressable onPress={onPress} hitSlop={AREA_EXTRA} style={({ pressed }) => [s.chip, { borderColor: rapido ? t.acento : t.linea, backgroundColor: pressed ? t.linea : 'transparent' }]} accessibilityRole="button" accessibilityLabel={texto}>
+      <Text style={[LETRA.chica, { color: rapido ? t.acento : t.texto, fontWeight: rapido ? '700' : '500' }]}>{texto}</Text>
+    </Pressable>
+  )
+  const TarjetaWeb = ({ w, destacada = false }: { w: EnWeb; destacada?: boolean }) => (
+    <View style={[s.tarjeta, { backgroundColor: t.panel, borderColor: destacada ? t.acento : t.linea }]}>
+      <Pressable onPress={() => abrirWeb(w.vista)} style={s.cabeza} accessibilityRole="link" accessibilityLabel={`${w.nombre}, en la web`}>
+        <Text style={LETRA.titulo}>{w.icono}</Text>
+        <Text style={[LETRA.cuerpo, s.flex, { color: t.texto, fontWeight: '700' }]}>{w.nombre}</Text>
+        <Text style={[LETRA.chica, { color: t.tenue }]}>web ↗</Text>
+      </Pressable>
+      <View style={s.chips}>{w.acciones.map(([nombre, vista]) => <Chip key={nombre} texto={nombre} rapido={false} onPress={() => abrirWeb(vista)} />)}</View>
+    </View>
+  )
 
   const actualizar = async () => { setSincronizando(true); try { await sincronizar(c) } finally { setSincronizando(false); void leer() } }
 
   return (
     <ScrollView style={{ backgroundColor: t.fondo }} contentContainerStyle={s.raiz}>
+      <TarjetaWeb w={FRAGUA} destacada />
+
       {GRUPOS.map((g) => (
         <View key={g.nombre} style={s.grupo}>
           <Text style={[LETRA.chica, s.tema, { color: t.tenue }]}>{g.nombre.toUpperCase()}</Text>
-          {enFilas(g.modulos).map((fila, i) => (
-            <View key={i} style={s.fila}>
-              {fila.map((m) => (
-                <Pressable key={m} onPress={() => irA(m)} style={({ pressed }) => [s.modulo, { backgroundColor: t.panel, borderColor: resaltar(m) ? t.acento : t.linea, transform: [{ scale: pressed ? 0.96 : 1 }] }]} accessibilityRole="button" accessibilityLabel={`${MODULOS[m].nombre}: ${estadoDe(m)}`}>
-                  <Text style={LETRA.titulo}>{MODULOS[m].icono}</Text>
-                  <Text style={[LETRA.chica, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>{MODULOS[m].nombre}</Text>
-                  {resaltar(m) ? <Text style={[LETRA.chica, { color: t.acento }]} numberOfLines={1}>{estadoDe(m)}</Text> : null}
-                </Pressable>
-              ))}
-              {fila.length < 3 ? [...Array(3 - fila.length)].map((_, k) => <View key={k} style={s.hueco} />) : null}
+          {g.modulos.map((m) => (
+            <View key={m} style={[s.tarjeta, { backgroundColor: t.panel, borderColor: resaltar(m) ? t.acento : t.linea }]}>
+              <Pressable onPress={() => irA(m)} style={s.cabeza} accessibilityRole="button" accessibilityLabel={`${MODULOS[m].nombre}: ${estadoDe(m)}`}>
+                <Text style={LETRA.titulo}>{MODULOS[m].icono}</Text>
+                <Text style={[LETRA.cuerpo, s.flex, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>{MODULOS[m].nombre}</Text>
+                <Text style={[LETRA.chica, { color: resaltar(m) ? t.acento : t.tenue }]} numberOfLines={1}>{estadoDe(m)}</Text>
+              </Pressable>
+              {ACCIONES[m].length ? (
+                <View style={s.chips}>{ACCIONES[m].map((a) => <Chip key={a.nombre} texto={a.icono ? `${a.icono} ${a.nombre}` : a.nombre} rapido={!!a.hacer} onPress={() => accion(m, a)} />)}</View>
+              ) : null}
             </View>
           ))}
         </View>
       ))}
+
+      <View style={s.grupo}>
+        <Text style={[LETRA.chica, s.tema, { color: t.tenue }]}>EN LA WEB</Text>
+        {WEB.map((w) => <TarjetaWeb key={w.id} w={w} />)}
+      </View>
 
       <Text style={[LETRA.chica, s.seccion, { color: t.tenue }]}>ESTE TELÉFONO · {c.nombre}</Text>
       <View style={[s.caja, { backgroundColor: t.panel, borderColor: t.linea }]}>
@@ -124,6 +160,7 @@ export function Menu({ c, irA, desvincular }: { c: Credenciales; irA: (m: Modulo
           <Text style={[LETRA.cuerpo, { color: t.mal }]}>Desvincular</Text>
         </Pressable>
       </View>
+      <AccionRapida c={c} tipo={rapida} cerrar={(m) => { setRapida(null); if (m) avisar(m) }} />
     </ScrollView>
   )
 }
@@ -132,9 +169,11 @@ const s = StyleSheet.create({
   raiz: { padding: ESP(4), gap: ESP(3) },
   grupo: { gap: ESP(2) },
   tema: { letterSpacing: 1 },
-  fila: { flexDirection: 'row', gap: ESP(2) },
-  modulo: { flex: 1, minHeight: TOQUE * 2, borderWidth: 1, borderRadius: 16, padding: ESP(3), gap: ESP(1), alignItems: 'center', justifyContent: 'center' },
-  hueco: { flex: 1 },
+  flex: { flex: 1 },
+  tarjeta: { borderWidth: 1, borderRadius: 16, paddingHorizontal: ESP(3), paddingBottom: ESP(3), gap: ESP(1) },
+  cabeza: { minHeight: TOQUE, flexDirection: 'row', alignItems: 'center', gap: ESP(3) },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2) },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(3), paddingVertical: ESP(1) },
   seccion: { marginTop: ESP(4), letterSpacing: 1 },
   caja: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   renglon: { minHeight: TOQUE + ESP(2), flexDirection: 'row', alignItems: 'center', paddingHorizontal: ESP(4), gap: ESP(3) },
