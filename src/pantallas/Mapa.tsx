@@ -16,17 +16,21 @@
  * - Las zonas privadas se ven grises (ahí no se registra); tocándolas, se sacan. Tus lugares también se tocan.
  * - ➤ Ir a un lugar tuyo o a una dirección: a pie, en bici, en auto o en bus, con el estimado y la llegada; abre la
  *   navegación de la app de mapas. 📝 deja una nota donde estás.
+ *
+ * Mobile 2.21 (Fragua #376): tocar cualquier punto lo deja como destino: el globo dice su nombre (tuyo si es un lugar
+ * tuyo, si no el de OpenStreetMap), la ruta a pie dibujada desde donde estás, cuánto tarda y a qué hora llegás, e
+ * «Ir acá» abre su hoja (modos, nota, zona privada). El buscador de ➤ queda como la otra vía.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef, type FilterSpecification, type SymbolLayerSpecification } from '@maplibre/maplibre-react-native'
 import { marcarLugar, traerLugaresPropios, traerMapa, traerMapaRango, traerPrivacidad, type Credenciales, type DiaMapa, type Frecuente, type LugarPropio, type ParadaMapa, type PuntoMapa, type TipoLugar, type ZonaPrivada } from '../api'
-import { HojaLugar, IrA, type Sitio } from './HojaLugar'
+import { HojaLugar, IrA, nombrar, type Sitio } from './HojaLugar'
 import { pasosDe, pasosHoraEntre } from '../almacen'
 import { apagarRecorrido, prenderRecorrido, puntosEnCola, recorridoPrendido } from '../recorrido'
 import { alCambiar, sincronizar } from '../sincronizar'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
-import { haceCuanto, lineaDelDia, pasosEnTramos, radioEnPixeles, tramosPorRitmo, type Momento } from '../logica/mapa'
+import { cercanos, estimado, haceCuanto, leerRuta, lineaDelDia, pasosEnTramos, radioEnPixeles, resumenRuta, tramosPorRitmo, urlRuta, type Momento, type Ruta } from '../logica/mapa'
 
 type Rango = 'hoy' | 'ayer' | 'semana' | 'mes'
 const RANGOS: { clave: Rango; nombre: string }[] = [{ clave: 'hoy', nombre: 'Hoy' }, { clave: 'ayer', nombre: 'Ayer' }, { clave: 'semana', nombre: '7 d' }, { clave: 'mes', nombre: '30 d' }]
@@ -58,6 +62,7 @@ const coleccion = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({
 const RADIO_METROS = ['interpolate', ['exponential', 2], ['zoom'], 0, ['get', 'p0'], 22, ['get', 'p22']] as any
 type Yo = { lat: number; lon: number; precision: number | null; en: number }
 type EstadoUbicacion = 'buscando' | 'ok' | 'sinPermiso' | 'gpsApagado'
+type Destino = { lat: number; lon: number; nombre: string | null; sub: string | null; ruta: Ruta | null; buscando: boolean }
 
 export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: string) => void }) {
   const t = useTema()
@@ -81,6 +86,9 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
   const [zonas, setZonas] = useState<ZonaPrivada[]>([])
   const [sitio, setSitio] = useState<Sitio | null>(null)
   const [irA, setIrA] = useState(false)
+  // Mobile 2.21: el destino elegido tocando el mapa (o desde el buscador), con su ruta a pie.
+  const [destino, setDestino] = useState<Destino | null>(null)
+  const pedidoDestino = useRef(0)
   useEffect(() => { const x = setInterval(() => setReloj(Date.now()), 5000); return () => clearInterval(x) }, [])
   useEffect(() => { const x = AppState.addEventListener('change', (e) => { if (e === 'active') setReintento((n) => n + 1) }); return () => x.remove() }, [])
   useEffect(() => {
@@ -111,6 +119,22 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
   }
   const centrarEnMi = () => { if (yo) camara.current?.easeTo({ center: [yo.lon, yo.lat], zoom: Math.max(zoom.current, 16), padding: MARGEN, duration: 600 }) }
   const abrirParada = (p: ParadaMapa, n: number) => setSitio({ lat: p.lat, lon: p.lon, parada: p, titulo: p.lugar ?? `Parada ${n}`, sub: `${hora(p.desde)}–${hora(p.hasta)} · ${dur(p.minutos)}` })
+  const elegirDestino = async (p: Punto, nombre: string | null = null, sub: string | null = null) => {
+    const n = ++pedidoDestino.current
+    setDestino({ lat: p.lat, lon: p.lon, nombre, sub, ruta: null, buscando: true })
+    if (yo) camara.current?.fitBounds([Math.min(yo.lon, p.lon), Math.min(yo.lat, p.lat), Math.max(yo.lon, p.lon), Math.max(yo.lat, p.lat)], { padding: { ...MARGEN, bottom: MARGEN.bottom + 110 }, duration: 600 })
+    else camara.current?.easeTo({ center: [p.lon, p.lat], zoom: Math.max(zoom.current, 15), padding: MARGEN, duration: 600 })
+    const propio = cercanos(lugares, p, 1)[0]
+    const [conNombre, ruta] = await Promise.all([
+      nombre ? Promise.resolve(nombre) : propio && propio.metros <= 60 ? Promise.resolve(propio.nombre) : nombrar(p),
+      (async () => { const u = yo ? urlRuta(yo, p, 'pie') : null; return u ? fetch(u).then((r) => r.json()).then(leerRuta).catch(() => null) : null })(),
+    ])
+    if (n !== pedidoDestino.current) return
+    setDestino({ lat: p.lat, lon: p.lon, nombre: conNombre, sub, ruta, buscando: false })
+  }
+  const irAca = () => destino && setSitio({ lat: destino.lat, lon: destino.lon, titulo: destino.nombre ?? 'Este punto', sub: destino.sub ?? undefined, ruta: destino.ruta })
+  const rutaDestino = destino ? destino.ruta ?? (yo ? (({ km, minutos }) => ({ metros: Math.round(km * 1000), minutos }))(estimado(yo, destino, 'pie', reloj)) : null) : null
+
   // El primer dibujo de cada rango encuadra el mapa; los que siguen (cada minuto, al sincronizar) no te mueven.
   const ajustar = useRef(true)
 
@@ -167,8 +191,10 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
       frecuentes: coleccion(frecuentes.map((f, i) => puntoGeo(f, { i }))),
       zonas: coleccion(zonas.map((z, i) => puntoGeo(z, { i, txt: `🔒 ${z.nombre}`, ...radioEnPixeles(z.lat, z.radio) }))),
       yo: coleccion(yo ? [puntoGeo(yo, { ...radioEnPixeles(yo.lat, Math.max(5, yo.precision ?? 0)) })] : []),
+      destino: coleccion(destino ? [puntoGeo(destino, {})] : []),
+      destinoRuta: coleccion(destino && (destino.ruta?.coords.length || yo) ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: destino.ruta?.coords.length ? destino.ruta.coords : [[yo!.lon, yo!.lat], [destino.lon, destino.lat]] }, properties: { real: destino.ruta ? 1 : 0 } }] : []),
     }
-  }, [datos, lugares, frecuentes, zonas, yo, t])
+  }, [datos, lugares, frecuentes, zonas, yo, destino, t])
   const viejo = yo ? reloj - yo.en > 60_000 : true
 
   // Encuadrar: todo el recorrido del rango (o tu primer lugar si no hay recorrido). Solo la primera vez de cada rango.
@@ -216,11 +242,13 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
         compass={false}
         onDidFinishLoadingMap={() => setCargado(true)}
         onRegionDidChange={(e) => { zoom.current = e.nativeEvent.zoom }}
+        onPress={(e) => { const [lon, lat] = e.nativeEvent.lngLat; void elegirDestino({ lat, lon }) }}
         onLongPress={(e) => { const [lon, lat] = e.nativeEvent.lngLat; setMarcar({ lat, lon }) }}
       >
         <Camera ref={camara} initialViewState={{ center: [-3.6, 40.2], zoom: 5 }} maxZoom={19} />
 
         <GeoJSONSource id="zonas" data={capas.zonas} onPress={(e) => {
+          e.stopPropagation()
           const z = zonas[Number(e.nativeEvent.features[0]?.properties?.i)]
           if (z) setSitio({ lat: z.lat, lon: z.lon, zona: z, titulo: `🔒 ${z.nombre}`, sub: 'Zona privada' })
         }}>
@@ -229,6 +257,7 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
         </GeoJSONSource>
 
         <GeoJSONSource id="frecuentes" data={capas.frecuentes} onPress={(e) => {
+          e.stopPropagation()
           const i = Number(e.nativeEvent.features[0]?.properties?.i)
           const f = frecuentes[i]
           if (f) setMarcar({ lat: f.lat, lon: f.lon, sugerido: `${f.dias} días · ${f.horas} h acá este mes` })
@@ -242,12 +271,17 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
           <Layer id="ruta-a-pie" type="line" filter={ES_A_PIE} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['match', ['get', 'r'], 3, t.ok, t.acento], 'line-width': ['match', ['get', 'r'], 1, 5, 2, 6, 7], 'line-opacity': ['match', ['get', 'r'], 1, 0.55, 1] }} />
         </GeoJSONSource>
 
+        <GeoJSONSource id="destino-ruta" data={capas.destinoRuta}>
+          <Layer id="destino-ruta-linea" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': t.texto, 'line-width': 4, 'line-opacity': ['match', ['get', 'real'], 1, 0.9, 0.5], 'line-dasharray': [2, 1.5] }} />
+        </GeoJSONSource>
+
         <GeoJSONSource id="pines" data={capas.pines}>
           <Layer id="pines-punto" type="circle" paint={{ 'circle-radius': 6, 'circle-color': ['get', 'c'], 'circle-stroke-color': t.fondo, 'circle-stroke-width': 2 }} />
           <Layer id="pines-texto" type="symbol" layout={etiqueta} paint={halo} />
         </GeoJSONSource>
 
         <GeoJSONSource id="paradas" data={capas.paradas} onPress={(e) => {
+          e.stopPropagation()
           const i = Number(e.nativeEvent.features[0]?.properties?.i)
           const p = datos?.dia.paradas[i]
           if (p) { ir(p); abrirParada(p, i + 1) }
@@ -258,6 +292,7 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
         </GeoJSONSource>
 
         <GeoJSONSource id="lugares" data={capas.lugares} onPress={(e) => {
+          e.stopPropagation()
           const l = lugares.find((x) => x.nombre === e.nativeEvent.features[0]?.properties?.txt)
           if (l) setSitio({ lat: l.lat, lon: l.lon, lugar: l, titulo: l.nombre, sub: TIPOS.find((x) => x.clave === l.tipo)?.nombre })
         }}>
@@ -274,6 +309,10 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
         <GeoJSONSource id="yo" data={capas.yo}>
           <Layer id="yo-precision" type="circle" paint={{ 'circle-radius': RADIO_METROS, 'circle-color': t.acento, 'circle-opacity': 0.12, 'circle-stroke-width': 0 }} />
           <Layer id="yo-punto" type="circle" paint={{ 'circle-radius': 8, 'circle-color': viejo ? t.tenue : t.acento, 'circle-stroke-color': t.texto, 'circle-stroke-width': 3 }} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="destino" data={capas.destino} onPress={(e) => { e.stopPropagation(); irAca() }}>
+          <Layer id="destino-punto" type="circle" paint={{ 'circle-radius': 11, 'circle-color': t.texto, 'circle-stroke-color': t.acento, 'circle-stroke-width': 4 }} />
         </GeoJSONSource>
       </Map>
 
@@ -312,6 +351,23 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
         </Pressable>
       ) : null}
 
+      {destino && !abierto ? (
+        <View style={[s.globo, { backgroundColor: t.panel, borderColor: t.acento }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[LETRA.cuerpo, { color: t.texto, fontWeight: '700' }]} numberOfLines={1}>📍 {destino.nombre ?? (destino.buscando ? 'Buscando el nombre…' : 'Este punto')}</Text>
+            <Text style={[LETRA.chica, { color: t.tenue }]} numberOfLines={2}>
+              {!yo ? 'Sin tu ubicación: sin ruta' : destino.buscando && !destino.ruta ? 'Calculando la ruta…' : rutaDestino ? `${resumenRuta(rutaDestino, 'pie', reloj)}${destino.ruta ? '' : ' (estimado)'}` : ''}
+            </Text>
+          </View>
+          <Pressable onPress={irAca} style={[s.irAca, { backgroundColor: t.acento }]} accessibilityRole="button" accessibilityLabel={`Ir a ${destino.nombre ?? 'este punto'}`}>
+            <Text style={[LETRA.cuerpo, { color: t.sobreAcento, fontWeight: '700' }]}>Ir acá</Text>
+          </Pressable>
+          <Pressable onPress={() => { pedidoDestino.current++; setDestino(null) }} hitSlop={AREA_EXTRA} style={s.cerrarGlobo} accessibilityRole="button" accessibilityLabel="Sacar el destino">
+            <Text style={[LETRA.titulo, { color: t.tenue }]}>✕</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <View style={[s.hoja, { backgroundColor: t.panel, borderColor: t.linea, maxHeight: abierto ? alto * 0.55 : undefined }]}>
         <Pressable onPress={() => setAbierto((x) => !x)} style={s.cabeza} accessibilityRole="button" accessibilityLabel={abierto ? 'Cerrar la línea del día' : 'Ver la línea del día'}>
           <View style={[s.asa, { backgroundColor: t.linea }]} />
@@ -348,7 +404,7 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
                 ) : null}
               </Pressable>
             )) : <Text style={[LETRA.chica, { color: t.tenue }]}>{prendido ? 'Todavía nada.' : 'Sin recorrido.'}</Text>}
-            <Text style={[LETRA.chica, { color: t.tenue }]}>Mantené apretado el mapa para marcar un lugar.</Text>
+            <Text style={[LETRA.chica, { color: t.tenue }]}>Tocá el mapa para ir a un punto; mantenelo apretado para marcar un lugar.</Text>
             <Pressable onPress={() => void sincronizar(c).then(traer)} style={s.renglon} accessibilityRole="button"><Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>↻ Actualizar</Text></Pressable>
           </ScrollView>
         ) : null}
@@ -356,7 +412,7 @@ export function Mapa({ c, avisar = () => {} }: { c: Credenciales; avisar?: (t: s
 
       <MarcarLugar c={c} lugar={marcar} cerrar={(ok) => { setMarcar(null); if (ok) { void traerLugares(); void traer() } }} />
       <HojaLugar c={c} sitio={sitio} yo={yo} lugares={lugares} avisar={avisar} nuevoLugar={setMarcar} cerrar={(cambio) => { setSitio(null); if (cambio) { void traerLugares(); void traer() } }} />
-      <IrA visible={irA} yo={yo} lugares={lugares} cerrar={() => setIrA(false)} elegir={(x) => { setIrA(false); setSitio(x); camara.current?.easeTo({ center: [x.lon, x.lat], zoom: Math.max(zoom.current, 15), padding: MARGEN, duration: 600 }) }} />
+      <IrA visible={irA} yo={yo} lugares={lugares} cerrar={() => setIrA(false)} elegir={(x) => { setIrA(false); void elegirDestino(x, x.titulo, x.sub ?? null) }} />
     </View>
   )
 }
@@ -418,6 +474,9 @@ const s = StyleSheet.create({
   leyenda: { flexDirection: 'row', gap: ESP(4), paddingBottom: ESP(2) },
   momento: { minHeight: TOQUE + ESP(2), flexDirection: 'row', alignItems: 'center', gap: ESP(3), borderBottomWidth: 1, paddingVertical: ESP(2) },
   nombrar: { paddingHorizontal: ESP(2) },
+  globo: { position: 'absolute', left: ESP(3), right: ESP(3), bottom: ESP(30), minHeight: TOQUE + ESP(4), flexDirection: 'row', alignItems: 'center', gap: ESP(2), borderWidth: 1, borderRadius: 16, paddingLeft: ESP(4), paddingRight: ESP(2), paddingVertical: ESP(2), elevation: 6 },
+  irAca: { minHeight: TOQUE, justifyContent: 'center', borderRadius: 12, paddingHorizontal: ESP(4) },
+  cerrarGlobo: { minHeight: TOQUE, minWidth: ESP(8), alignItems: 'center', justifyContent: 'center' },
   velo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   sobre: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, padding: ESP(5), gap: ESP(3), paddingBottom: ESP(9) },
   tipos: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP(2) },

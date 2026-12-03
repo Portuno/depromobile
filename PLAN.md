@@ -82,6 +82,16 @@
 - **Validar (#367):** la tarjeta entera con scroll, las piezas A y B como bloques que abren la pieza, contador sin
   cortes y botones con aire.
 
+### 9. Mapa, Diario y Calendario (2.21, OTA) · hecho
+- **Mapa (#376):** tocar cualquier punto lo deja como destino: el globo con su nombre (tuyo o de OpenStreetMap), la ruta
+  a pie dibujada, cuánto tarda y a qué hora llegás, e «Ir acá». El buscador queda de alternativa: busca mientras
+  escribís y dice por qué no encuentra (sin conexión o nada para eso).
+- **Diario (#375):** mantener apretado una entrada (o ⋯): ocultar (queda registrada) o borrar (también en su origen, y
+  dice qué); charlas enteras o turno por turno; unos segundos para deshacer; lo oculto se devuelve; no vuelve al
+  sincronizar.
+- **Calendario (#374):** Agenda, Día, Semana y Mes con ‹ › y Hoy; capas que se prenden y apagan (Agenda, Misiones,
+  Línea, Radar, Horario); lo mismo en dos capas es uno, también en el Hoy del Inicio.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.

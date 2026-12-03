@@ -189,3 +189,63 @@ export function haceCuanto(en: number | null, ahora = Date.now()): string {
   const s = Math.max(0, Math.round((ahora - en) / 1000))
   return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : new Date(en).toTimeString().slice(0, 5)
 }
+
+// ─── Mobile 2.21 (Fragua #376): elegir destino tocando el mapa, la ruta de verdad y un buscador que contesta ───
+
+export type Ruta = { metros: number; minutos: number; coords: [number, number][] }
+export type Encontrado = { nombre: string; sub: string | null; lat: number; lon: number; metros: number | null }
+
+/** Ruteo de OpenStreetMap (FOSSGIS: a pie, en bici, en auto; sin clave). El bus no tiene: va con el estimado. */
+export function urlRuta(desde: { lat: number; lon: number }, hasta: { lat: number; lon: number }, modo: Modo): string | null {
+  const perfil = modo === 'pie' ? 'foot' : modo === 'bici' ? 'bike' : modo === 'auto' ? 'car' : null
+  if (!perfil) return null
+  const p = (x: { lat: number; lon: number }) => `${x.lon.toFixed(6)},${x.lat.toFixed(6)}`
+  return `https://routing.openstreetmap.de/routed-${perfil}/route/v1/driving/${p(desde)};${p(hasta)}?overview=full&geometries=geojson`
+}
+
+/** La ruta de la respuesta del ruteo (OSRM), o null si no hay. */
+export function leerRuta(j: unknown): Ruta | null {
+  const r = (j as { code?: string; routes?: { distance: number; duration: number; geometry?: { coordinates?: [number, number][] } }[] } | null)
+  const x = r?.code === 'Ok' ? r.routes?.[0] : undefined
+  if (!x || !Number.isFinite(x.distance) || !Number.isFinite(x.duration)) return null
+  return { metros: Math.round(x.distance), minutos: Math.max(1, Math.round(x.duration / 60)), coords: x.geometry?.coordinates ?? [] }
+}
+
+/** Buscar un lugar o una dirección (Photon, de OpenStreetMap), con lo de cerca primero si se sabe dónde estás. */
+export function urlBuscar(q: string, cerca?: { lat: number; lon: number } | null): string {
+  return `https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&limit=8${cerca ? `&lat=${cerca.lat.toFixed(4)}&lon=${cerca.lon.toFixed(4)}` : ''}`
+}
+/** El nombre de un punto (Photon al revés). */
+export const urlNombre = (p: { lat: number; lon: number }) => `https://photon.komoot.io/reverse?lat=${p.lat.toFixed(6)}&lon=${p.lon.toFixed(6)}`
+
+type Rasgo = { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }
+/** Cómo se llama un resultado: su nombre (o la calle y el número) y debajo dónde queda. */
+export function nombreDeRasgo(f: Rasgo): { nombre: string; sub: string | null } | null {
+  const p = f.properties ?? {}
+  const calle = [p.street, p.housenumber].filter(Boolean).join(' ')
+  const nombre = p.name || calle || p.district || p.city || null
+  if (!nombre) return null
+  const sub = [p.name && calle && calle !== p.name ? calle : null, p.district !== nombre ? p.district : null, p.city !== nombre ? p.city : null, p.country].filter(Boolean)
+  return { nombre, sub: sub.length ? [...new Set(sub)].slice(0, 3).join(', ') : null }
+}
+
+/** Los resultados de Photon como lista (sin repetidos, lo más cerca primero si se sabe dónde estás). */
+export function leerEncontrados(j: unknown, cerca?: { lat: number; lon: number } | null): Encontrado[] {
+  const fs = ((j as { features?: Rasgo[] } | null)?.features ?? [])
+  const out: Encontrado[] = []
+  for (const f of fs) {
+    const c = f.geometry?.coordinates
+    const n = nombreDeRasgo(f)
+    if (!c || !n) continue
+    const x = { ...n, lat: c[1], lon: c[0], metros: cerca ? Math.round(metros(cerca, { lat: c[1], lon: c[0] })) : null }
+    if (!out.some((y) => y.nombre === x.nombre && metros(y, x) < 50)) out.push(x)
+  }
+  return cerca ? out.sort((a, b) => (a.metros ?? 0) - (b.metros ?? 0)) : out
+}
+
+/** «1,2 km · 15 min a pie · llegás 14:32» (con la ruta de verdad o, sin ella, el estimado). */
+export function resumenRuta(r: { metros: number; minutos: number }, modo: Modo = 'pie', ahora = Date.now()): string {
+  const d = r.metros >= 1000 ? `${String(Math.round(r.metros / 100) / 10).replace('.', ',')} km` : `${r.metros} m`
+  const m = MODOS.find((x) => x.clave === modo)!
+  return `${d} · ${r.minutos} min ${modo === 'pie' ? 'a pie' : m.nombre.toLowerCase()} · llegás ${new Date(ahora + r.minutos * 60_000).toTimeString().slice(0, 5)}`
+}

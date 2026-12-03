@@ -210,7 +210,7 @@ export default function App() {
               : modulo === 'musica' ? <Musica c={c} />
               : modulo === 'conexiones' ? <Conexiones c={c} />
               : modulo === 'metricas' ? <Metricas c={c} />
-              : modulo === 'diario' ? <Diario c={c} irA={setModulo} />
+              : modulo === 'diario' ? <Diario c={c} irA={setModulo} avisar={setCartel} />
               : modulo === 'run' ? <Run c={c} irA={setModulo} />
               : modulo === 'compras' ? <Compras c={c} />
               : modulo === 'estado' ? <Estado c={c} irA={setModulo} />

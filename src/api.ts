@@ -182,15 +182,27 @@ export const mandarEvento = (c: Credenciales, ruta: string, cuerpo: unknown) => 
 export const subirCarga = (c: Credenciales, muestras: { en: number; cargando: boolean; nivel: number | null }[]) => pedir<{ guardadas: number }>(c, 'carga', { method: 'POST', body: JSON.stringify({ muestras }) })
 
 // ─── Mobile 2.2: el Diario del día ──────────────────────────────────────
-export type MomentoDiario = { en: number; hasta?: number | null; tipo: string; icono: string; titulo: string; sub: string | null; lat?: number | null; lon?: number | null; foto?: string | null }
+export type MomentoDiario = {
+  en: number; hasta?: number | null; tipo: string; icono: string; titulo: string; sub: string | null; lat?: number | null; lon?: number | null; foto?: string | null
+  /** Mobile 2.21 (Fragua #375): para sacarlo del Diario; qué borra además (null: solo se oculta); los turnos de una charla. */
+  clave?: string; borra?: string | null; partes?: { clave: string; en: number; texto: string; quien: string | null }[]
+}
 export type DiarioDia = {
   fecha: string
   resumen: { pasos: number; km: number; pantallaMin: number | null; desbloqueos: number | null; suenoHoras: number | null; animo: number | null; gastos: number; fotos: number; charlas: number; paradas: number; mensajes: number }
   momentos: MomentoDiario[]
+  /** Cuántos ocultó ese día (se ven y se devuelven aparte). */
+  ocultos?: number
   pasosPorHora: number[]
   mapa: { puntos: [number, number][]; paradas: { lat: number; lon: number; n: number; lugar: string | null }[] }
 }
 export const traerDiario = (c: Credenciales, fecha: string) => pedir<DiarioDia>(c, `diario?fecha=${fecha}`)
+export type ComoQuitar = 'ocultar' | 'borrar'
+export const quitarDelDiario = (c: Credenciales, b: { clave: string; como: ComoQuitar; fecha: string; tipo: string; titulo: string; desde?: number | null; hasta?: number | null }) =>
+  pedir<{ clave: string; como: ComoQuitar; borrado: string[] }>(c, 'diario', { method: 'POST', body: JSON.stringify({ que: 'quitar', ...b }) })
+export const devolverAlDiario = (c: Credenciales, clave: string) => pedir<{ clave: string; devuelto: boolean }>(c, 'diario', { method: 'POST', body: JSON.stringify({ que: 'devolver', clave }) })
+export type OcultoDiario = { clave: string; tipo: string; titulo: string; como: ComoQuitar; en: number }
+export const traerOcultosDiario = (c: Credenciales, fecha: string) => pedir<{ ocultos: OcultoDiario[] }>(c, `diario/ocultos?fecha=${fecha}`)
 /** El tablero al abrir (Mobile 2.13): la agenda, el correo sin leer y las conexiones. */
 export type EventoTablero = { titulo: string; fecha: string; hora: string | null; fin: string | null; lugar: string | null; capa: string; url: string | null }
 export type Conexion = { id: string; nombre: string; ok: boolean; detalle: string | null }
@@ -270,8 +282,8 @@ export const ajustesGasto = (c: Credenciales, b: { limite?: number | null; autop
 export const traerRespirar = (c: Credenciales) => pedir<{ ejercicios: Ejercicio[]; resumen: unknown }>(c, 'respirar')
 
 // ─── Mobile 2.14: Calendario, Correo y Música ──────────────────────────
-export type ItemAgenda = { id: string; titulo: string; fecha: string; hora: string | null; fin: string | null; lugar: string | null; detalle: string | null; capa: string; url: string | null }
-export const traerCalendario = (c: Credenciales, desde: string, hasta: string) => pedir<{ items: ItemAgenda[]; aviso: string | null; puedeCrear: boolean }>(c, `calendario?desde=${desde}&hasta=${hasta}`)
+export type ItemAgenda = { id: string; titulo: string; fecha: string; hora: string | null; fin: string | null; lugar: string | null; detalle: string | null; capa: string; url: string | null; fondo?: boolean; tambien?: string[] }
+export const traerCalendario = (c: Credenciales, desde: string, hasta: string, capas?: string[]) => pedir<{ items: ItemAgenda[]; aviso: string | null; puedeCrear: boolean }>(c, `calendario?desde=${desde}&hasta=${hasta}${capas?.length ? `&capas=${capas.join(',')}` : ''}`)
 export const crearEventoRapido = (c: Credenciales, e: { titulo: string; fecha: string; hora?: string | null; duracionMin?: number; lugar?: string | null }) => pedir<{ id: string; titulo: string; url: string | null }>(c, 'calendario', { method: 'POST', body: JSON.stringify(e) })
 
 export type FiltroCorreo = 'responder' | 'no_leidos' | 'todo'
