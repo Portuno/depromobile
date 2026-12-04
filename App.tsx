@@ -84,6 +84,7 @@ import { EBGaramond_700Bold } from '@expo-google-fonts/eb-garamond/700Bold'
 import { IstokWeb_400Regular } from '@expo-google-fonts/istok-web/400Regular'
 import { IstokWeb_700Bold } from '@expo-google-fonts/istok-web/700Bold'
 import { leerAjuste } from './src/almacen'
+import { Navegador } from './src/navegador'
 
 // Los errores sin atrapar se reportan a Deprocast (Mobile 2.5): se arregla sin tener el teléfono en la mano.
 instalarReporteDeErrores()
@@ -236,6 +237,7 @@ export default function App() {
       )}
     </SafeAreaView>
     <Cartel texto={cartel} cerrar={cerrarCartel} />
+    <Navegador />
     </SafeAreaProvider>
   )
 }

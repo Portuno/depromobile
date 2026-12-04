@@ -92,6 +92,13 @@
 - **Calendario (#374):** Agenda, Día, Semana y Mes con ‹ › y Hoy; capas que se prenden y apagan (Agenda, Misiones,
   Línea, Radar, Horario); lo mismo en dos capas es uno, también en el Hoy del Inicio.
 
+### 10. Chat y navegador (2.22 OTA, APK 1.9.0) · hecho
+- **Chat largo (#391):** 150 mensajes de entrada; al subir se cargan los anteriores sin moverte; «Principio de hoy».
+- **Baja solo (#390):** al mandar baja al final; la respuesta también si estabas abajo; si leés arriba no te mueve.
+- **Navegador adentro (#385, APK 1.9.0):** los links del chat, las piezas y el corpus se abren en una vista propia con
+  dirección, atrás/adelante, recargar y «Abrir afuera»; el login de Google, pagos, las apps de Google y las descargas
+  salen solos; sin red dice que no cargó con Reintentar.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.

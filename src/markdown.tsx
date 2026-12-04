@@ -6,11 +6,14 @@
  *   investigación como chips con su sitio.
  */
 import { memo, useMemo } from 'react'
-import { Alert, Linking, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { bloquesDe, extrasDe, type Bloque, type Ficha, type Tramo } from './logica/markdown'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from './tema'
 
-const abrir = (url: string) => { void Linking.openURL(url).catch(() => Alert.alert('No pude abrir el link', url)) }
+import { abrirLink } from './navegador'
+
+/** Los links se abren en el navegador de adentro (Fragua #385); lo que ahí no anda, afuera. */
+const abrir = (url: string) => abrirLink(url)
 
 const FICHA: Record<Ficha['tipo'], { icono: string; nombre: string }> = {
   borrador: { icono: '✉️', nombre: 'Borrador en Gmail' },
