@@ -56,13 +56,14 @@ export const leerAjuste = leerEstado
 export const fijarAjuste = fijarEstado
 
 /** Lo que hay guardado: los mensajes del servidor y, al final, los que todavía están en la cola. */
-export async function leerChat(): Promise<{ mensajes: MensajeLocal[]; paraValidar: number }> {
+export async function leerChat(): Promise<{ mensajes: MensajeLocal[]; paraValidar: number; hayMas: boolean }> {
   const d = await base()
-  const ms = await d.getAllAsync<MensajeRemoto>('SELECT id, rol, texto, en FROM mensajes ORDER BY id DESC LIMIT 60')
+  const ms = await d.getAllAsync<MensajeRemoto>('SELECT id, rol, texto, en FROM mensajes ORDER BY id DESC LIMIT 300')
   const cola = await d.getAllAsync<{ id: number; texto: string; en: number }>('SELECT id, texto, en FROM cola ORDER BY id')
   return {
     mensajes: [...ms.reverse().map((m) => ({ id: `s${m.id}`, rol: m.rol, texto: m.texto, en: m.en, pendiente: false })), ...cola.map((c) => ({ id: `c${c.id}`, rol: 'operador' as const, texto: c.texto, en: c.en, pendiente: true }))],
     paraValidar: Number((await leerEstado('paraValidar')) ?? 0),
+    hayMas: (await leerEstado('hayMas')) === '1',
   }
 }
 
@@ -78,6 +79,7 @@ export async function guardarPaquete(p: PaqueteHoy, ahora = Date.now()): Promise
     await d.runAsync('DELETE FROM mensajes')
     for (const m of p.mensajes) await d.runAsync('INSERT OR REPLACE INTO mensajes (id, rol, texto, en) VALUES (?, ?, ?, ?)', m.id, m.rol, m.texto, m.en)
     await d.runAsync(`INSERT OR REPLACE INTO estado (clave, valor) VALUES ('paraValidar', ?)`, String(p.paraValidar))
+    await d.runAsync(`INSERT OR REPLACE INTO estado (clave, valor) VALUES ('hayMas', ?)`, p.hayMas ? '1' : '0')
     if (p.servidorEn) await d.runAsync(`INSERT OR REPLACE INTO estado (clave, valor) VALUES ('servidorEn', ?)`, String(p.servidorEn))
     if (p.marca) await d.runAsync(`INSERT OR REPLACE INTO estado (clave, valor) VALUES ('marca', ?)`, p.marca)
     if (p.actividad) await d.runAsync(`INSERT OR REPLACE INTO estado (clave, valor) VALUES ('actividad', ?)`, JSON.stringify(p.actividad))

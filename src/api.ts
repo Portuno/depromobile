@@ -10,7 +10,7 @@ export type Credenciales = { servidor: string; token: string; nombre: string }
 export type MensajeRemoto = { id: number; rol: 'operador' | 'asistente'; texto: string; en: number }
 /** La actividad del día (Mobile 1.2): pasos, minutos caminando, km y la meta. */
 export type Actividad = { fecha: string; pasos: number; meta: number; avance: number; minutosCaminando: number; km: number; fuente: string }
-export type PaqueteHoy = { dispositivo: string; estado?: string; conversacion: number; mensajes: MensajeRemoto[]; paraValidar: number; servidorEn?: number; marca?: string; actividad?: Actividad | null; uso?: UsoHoy | null }
+export type PaqueteHoy = { dispositivo: string; estado?: string; conversacion: number; hayMas?: boolean; mensajes: MensajeRemoto[]; paraValidar: number; servidorEn?: number; marca?: string; actividad?: Actividad | null; uso?: UsoHoy | null }
 /** Mobile 1.3: el uso del teléfono de hoy (lo que ya sabe el servidor). */
 export type UsoHoy = { pantallaMin: number; distraccionMin: number; desbloqueos: number; apps: { nombre: string; min: number; distraccion: boolean }[]; foco?: { tramoMasLargoMin: number; app: string | null; cambiosPorHora: number } | null }
 
@@ -63,7 +63,9 @@ export async function vincular(servidor: string, codigo: string, nombre: string)
   return c
 }
 
-export const traerHoy = (c: Credenciales) => pedir<PaqueteHoy>(c, 'hoy')
+/** Fragua #391: el hilo largo (150 mensajes) y los de antes por páginas, al subir. */
+export const traerHoy = (c: Credenciales) => pedir<PaqueteHoy>(c, 'hoy?mensajes=150')
+export const traerAnteriores = (c: Credenciales, antes: number, n = 60) => pedir<{ conversacion: number; hayMas: boolean; mensajes: MensajeRemoto[] }>(c, `mensajes?antes=${antes}&n=${n}`)
 /** La marca barata de «algo cambió en Hoy»: se pregunta cada 5 s con la app abierta. */
 export const traerMarca = (c: Credenciales) => pedir<{ marca: string; servidorEn: number }>(c, 'cambio')
 

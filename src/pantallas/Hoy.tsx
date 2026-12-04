@@ -25,13 +25,13 @@
  *   video, documento, audio y ubicación. Lo escrito va como nota.
  * - El lugar del teclado lo deja la app entera (App.tsx), así la barra de abajo sigue a la vista con el chat abierto.
  */
-import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio'
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
 import { useAltoTeclado } from '../teclado'
-import { cabeceraDe, urlAdjunto, type Credenciales } from '../api'
+import { cabeceraDe, traerAnteriores, urlAdjunto, type Credenciales } from '../api'
 import { archivosEnCola, encolar, encolarVoz, estadoSincro, leerChat, type ArchivoEnCola, type EstadoSincro, type MensajeLocal } from '../almacen'
 import { elegirArchivos, type Origen } from '../archivos'
 import { AccionRapida, pedirInforme } from '../acciones'
@@ -85,6 +85,16 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
   const [run, setRun] = useState<RunTelefono | null>(null)
   useEffect(() => { void runGuardada().then(setRun); return alCambiarRun(setRun) }, [])
   const lista = useRef<FlatList<MensajeLocal>>(null)
+  // Fragua #390 y #391: el hilo largo, los de antes al subir y bajar solo al mandar (o si ya estabas abajo).
+  const [anteriores, setAnteriores] = useState<MensajeLocal[]>([])
+  const [hayMas, setHayMas] = useState(false)
+  const [cargandoAnt, setCargandoAnt] = useState(false)
+  const alFinal = useRef(true)
+  const forzar = useRef(false)
+  const vistos = useRef<Set<string> | null>(null)
+  const listo = useRef(false)
+  const hayMasAnt = useRef(true)
+  const bajar = (animado = true) => { lista.current?.scrollToEnd({ animated: animado }); setTimeout(() => lista.current?.scrollToEnd({ animated: animado }), 250) }
   const entrada = useRef<ComponentRef<typeof TextInput>>(null)
   const [enfocada, setEnfocada] = useState(false)
   // Mobile 2.12: el audio de mantener apretado 🎙 (m4a, en el teléfono hasta que sube; después queda en Audios).
@@ -102,7 +112,7 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
   useEffect(() => { if (abrirBandeja) setBandeja(true) }, [abrirBandeja])
   const [aviso, setAviso] = useState<string | null>(null)
   useEffect(() => { if (!aviso) return; const x = setTimeout(() => setAviso(null), 2500); return () => clearTimeout(x) }, [aviso])
-  useEffect(() => { if (teclado) setTimeout(() => lista.current?.scrollToEnd({ animated: true }), 50) }, [teclado])
+  useEffect(() => { if (teclado && alFinal.current) setTimeout(() => lista.current?.scrollToEnd({ animated: true }), 50) }, [teclado])
 
   const pintar = useCallback(async () => {
     const l = await leerChat()
@@ -110,7 +120,11 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
     const nuevas = leidos.current ? l.mensajes.filter((m) => m.rol === 'asistente' && !leidos.current!.has(m.id)) : []
     leidos.current = new Set(l.mensajes.map((m) => m.id))
     if (vozRef.current) for (const m of nuevas) void decir(m.texto, escuchaRef.current)
+    // Lo que mandaste (de acá, dictado o una acción rápida) baja el chat aunque estuvieras leyendo arriba.
+    if (vistos.current && l.mensajes.some((m) => m.rol === 'operador' && m.pendiente && !vistos.current!.has(m.id))) forzar.current = true
+    vistos.current = new Set(l.mensajes.map((m) => m.id))
     setMensajes(l.mensajes)
+    setHayMas(l.hayMas)
     setParaValidar(l.paraValidar)
     setSincro(await estadoSincro())
     setSubiendo((await archivosEnCola()).filter((a) => !a.auto))
@@ -131,9 +145,25 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
     const x = texto.trim()
     if (!x) return
     setTexto('')
+    forzar.current = true
     await encolar(x)
     await pintar()
+    bajar()
     void sincronizar(c)
+  }
+
+  // Los de antes de lo que hay (al subir hasta arriba): del servidor, sin guardarlos.
+  const todos = useMemo(() => { const ids = new Set((mensajes ?? []).map((m) => m.id)); return [...anteriores.filter((m) => !ids.has(m.id)), ...(mensajes ?? [])] }, [anteriores, mensajes])
+  const masViejo = todos.find((m) => m.id.startsWith('s'))
+  const puedeMas = anteriores.length ? hayMasAnt.current : hayMas
+  const cargarAnteriores = async () => {
+    if (!listo.current || cargandoAnt || !masViejo || !puedeMas) return
+    setCargandoAnt(true)
+    try {
+      const r = await traerAnteriores(c, Number(masViejo.id.slice(1)), 60)
+      hayMasAnt.current = r.hayMas
+      setAnteriores((a) => [...r.mensajes.map((m) => ({ id: `s${m.id}`, rol: m.rol, texto: m.texto, en: m.en, pendiente: false })), ...a])
+    } catch { /* sin red: se reintenta al volver a subir */ } finally { setCargandoAnt(false) }
   }
 
   const [aToque, setAToque] = useState(false)
@@ -250,12 +280,30 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
       ) : null}
       <FlatList
         ref={lista}
-        data={mensajes ?? []}
+        data={todos}
         keyExtractor={(m) => m.id}
-        contentContainerStyle={[s.lista, !mensajes?.length && s.listaVacia]}
-        onContentSizeChange={() => lista.current?.scrollToEnd({ animated: false })}
+        contentContainerStyle={[s.lista, !todos.length && s.listaVacia]}
+        initialNumToRender={30}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        scrollEventThrottle={100}
+        onScroll={(e) => { const { contentOffset: o, contentSize: t_, layoutMeasurement: l } = e.nativeEvent; alFinal.current = t_.height - (o.y + l.height) < 120 }}
+        onScrollBeginDrag={() => { listo.current = true }}
+        onStartReached={() => void cargarAnteriores()}
+        onStartReachedThreshold={0.3}
+        onContentSizeChange={() => {
+          if (!forzar.current && !alFinal.current) return
+          lista.current?.scrollToEnd({ animated: !!vistos.current && forzar.current })
+          forzar.current = false
+        }}
         refreshControl={<RefreshControl refreshing={tirando} onRefresh={actualizar} tintColor={t.acento} colors={[t.acento]} />}
-        ListHeaderComponent={!sincro.error && viejo ? <Text style={[LETRA.chica, s.centrado, { color: t.tenue }]}>Actualizado {hora(sincro.sincronizadoEn!)} · tirá para actualizar</Text> : undefined}
+        ListHeaderComponent={
+          <>
+            {cargandoAnt ? <Text style={[LETRA.chica, s.centrado, { color: t.tenue }]}>Cargando los anteriores…</Text>
+              : todos.length && masViejo && puedeMas ? <Pressable onPress={() => { listo.current = true; void cargarAnteriores() }} style={s.renglonCentro} accessibilityRole="button"><Text style={[LETRA.chica, s.centrado, { color: t.acento }]}>↑ Ver los anteriores</Text></Pressable>
+              : todos.length > 8 ? <Text style={[LETRA.chica, s.centrado, { color: t.tenue }]}>Principio de hoy</Text> : null}
+            {!sincro.error && viejo ? <Text style={[LETRA.chica, s.centrado, { color: t.tenue }]}>Actualizado {hora(sincro.sincronizadoEn!)} · tirá para actualizar</Text> : null}
+          </>
+        }
         ListEmptyComponent={
           <Text style={[s.vacio, { color: t.tenue }]}>
             {mensajes == null || (!sincro.sincronizadoEn && !sincro.error) ? 'Cargando…' : sincro.error && !sincro.sincronizadoEn ? 'No pude traer Hoy. Tirá hacia abajo para reintentar.' : 'Todavía no hay nada hoy. Escribile a Mastropiero.'}
@@ -397,6 +445,7 @@ const s = StyleSheet.create({
   lista: { padding: ESP(3), gap: ESP(2) },
   listaVacia: { flexGrow: 1, justifyContent: 'center' },
   centrado: { textAlign: 'center', paddingBottom: ESP(2) },
+  renglonCentro: { minHeight: TOQUE, justifyContent: 'center' },
   vacio: { ...LETRA.cuerpo, textAlign: 'center', padding: ESP(6) },
   burbuja: { maxWidth: '86%', borderRadius: 16, paddingHorizontal: ESP(3), paddingVertical: ESP(2), gap: ESP(2) },
   mia: { alignSelf: 'flex-end' },
