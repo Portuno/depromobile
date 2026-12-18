@@ -1,0 +1,8 @@
+{
+  "name": "llamada-vivo",
+  "version": "0.1.0",
+  "description": "La llamada en tiempo real: micrófono con cancelación de eco (PCM 16 kHz) y parlante que reproduce el audio a medida que llega (PCM 24 kHz).",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT"
+}

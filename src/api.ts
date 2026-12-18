@@ -2,6 +2,7 @@
  * La conexión con tu Deprocast (plan v33). El servidor y el token del dispositivo (dpd_…) viven en el almacén seguro del
  * teléfono (Keychain en iPhone, Keystore en Android), nunca en el código ni en SQLite.
  */
+import type { ConfigVivo, TurnoVivo, Uso } from './llamadaVivo'
 import * as SecureStore from 'expo-secure-store'
 import { Platform } from 'react-native'
 import { servidorSeguro } from './logica/captura'
@@ -104,9 +105,11 @@ export const asignarVoz = (c: Credenciales, clave: string, voz: Partial<VozAgent
 export const probarVozNube = (c: Credenciales, nube: string, texto: string) => pedir<{ audio: string }>(c, 'voces/probar', { method: 'POST', body: JSON.stringify({ nube, texto }) })
 
 // ─── Fragua #457 y #460: la llamada en vivo y las marcas de la grabadora ───
-export type LlamadaRemota = { id: number; agente: string; inicio: number; fin: number | null; cortes: number; piezaId: number | null; retomada?: boolean; minutos?: number; turnos?: number }
-export const empezarLlamada = (c: Credenciales, agente = 'mastropiero') => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'empezar', agente }) })
-export const terminarLlamada = (c: Credenciales, id: number) => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'terminar', id }) })
+export type LlamadaRemota = { id: number; agente: string; inicio: number; fin: number | null; cortes: number; piezaId: number | null; retomada?: boolean; minutos?: number; turnos?: number; vivo?: ConfigVivo | null; sinVivo?: string | null }
+/** vivo: pedir la llamada en tiempo real (APK 1.11); si la nube no puede, vuelve vivo null y sigue por turnos. */
+export const empezarLlamada = (c: Credenciales, agente = 'mastropiero', vivo = false) => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'empezar', agente, ...(vivo ? { vivo: true } : {}) }) })
+export const terminarLlamada = (c: Credenciales, id: number, vivo?: { turnos: TurnoVivo[]; uso: Uso }) => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'terminar', id, ...(vivo ?? {}) }) })
+export const tokenLlamada = async (c: Credenciales) => (await pedir<{ token: string }>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'token' }) })).token
 export const marcarMomento = (c: Credenciales, en: number, nota?: string | null) => pedir<{ id: number; en: number; nota: string | null }>(c, 'marca', { method: 'POST', body: JSON.stringify({ en, nota: nota ?? null }) })
 
 /** Lo último que se dijo (con su hablante) y los hablantes que conoce. */

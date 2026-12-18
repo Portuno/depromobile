@@ -54,7 +54,9 @@ import { crearInterrupcion, FIN_TURNO_MS, respuestasNuevas } from './logica/llam
 import { audioTelefono } from '../modules/contexto-telefono'
 import { avisoGrabadora, quitarAvisoGrabadora } from './avisos'
 import { callar, decir } from './voz'
-import { empezarLlamada as apiEmpezarLlamada, marcarMomento, terminarLlamada as apiTerminarLlamada, traerAnteriores } from './api'
+import { empezarLlamada as apiEmpezarLlamada, marcarMomento, terminarLlamada as apiTerminarLlamada, tokenLlamada, traerAnteriores } from './api'
+import { abrirLlamadaVivo, type LlamadaVivo } from './llamadaVivo'
+import { hayLlamadaVivo } from '../modules/llamada-vivo'
 
 export type Envio = { en: number; modo: string; texto: string | null; error?: string }
 const CUADRO_MS = 100
@@ -67,8 +69,11 @@ type Acumulado = { minuto: number; hablo: number; escucho: number; ruido: number
 const nuevoMinuto = (t: number, pasos: number): Acumulado => ({ minuto: Math.floor(t / 60_000) * 60_000, hablo: 0, escucho: 0, ruido: 0, silencio: 0, voz: 0, vozN: 0, cerca: 0, cercaN: 0, piso: 0, pisoN: 0, pasos0: pasos, caminando: 0, conSonido: 0, sinSonido: 0 })
 const prom = (s: number, n: number) => (n ? Math.round((s / n) * 10) / 10 : null)
 type Tramo = { id: string; uri: string; inicio: number; ultimaVoz: number; dictado: number; escucha: number; ruido: number; voz: number; otras: number; caminando: boolean; conv: boolean; grabando: Promise<unknown>; dbSuma: number; dbN: number; dbMax: number; piso: number; llamada: number | null }
-/** La llamada en curso (Fragua #457): pensando = se mandó su turno y espera la respuesta; hablando = el agente habla. */
-export type EnLlamada = { id: number; desde: number; estado: 'escuchando' | 'pensando' | 'hablando'; dijo: string | null; contesto: string | null }
+/**
+ * La llamada en curso (Fragua #457): pensando = se mandó su turno y espera la respuesta; hablando = el agente habla.
+ * vivo: en tiempo real con Gemini Live (APK 1.11); si no, por turnos.
+ */
+export type EnLlamada = { id: number; desde: number; estado: 'conectando' | 'escuchando' | 'pensando' | 'hablando' | 'reconectando'; dijo: string | null; contesto: string | null; vivo: boolean }
 const CLAVE_PREF = 'escucha_preferencia'
 
 export function useEscucha(c: Credenciales | null) {
@@ -118,6 +123,8 @@ export function useEscucha(c: Credenciales | null) {
     pausada: false, pausaDesde: null as number | null, desde: 0,
     // Fragua #457: la llamada (id y desde), el último mensaje del agente ya dicho, si habla ahora y el detector de «me pisa».
     llamada: null as EnLlamada | null, ultimoDicho: 0, esperandoDesde: null as number | null, hablando: false, interrupcion: crearInterrupcion(), soloLlamada: false,
+    // La llamada en tiempo real: la sesión con Gemini y si la escucha quedó en pausa por ella (se retoma al cortar).
+    vivo: null as LlamadaVivo | null, pausoPorLlamada: false, avisoPorLlamada: false,
   })
 
   // Lo que sube la sincronización de la app (de cualquier pantalla) aparece en «lo que se dijo».
@@ -438,11 +445,44 @@ export function useEscucha(c: Credenciales | null) {
     try { await marcarMomento(c, Date.now(), nota); const e = estado.current; if (e.sesion) { e.sesion.marcas = (e.sesion.marcas ?? 0) + 1; setSesion({ ...e.sesion }) } return true } catch (err) { setError(`No pude marcar: ${err instanceof Error ? err.message : String(err)}`); return false }
   }, [c])
 
-  /** Fragua #457: llamar a un agente. Prende la escucha si hacía falta; cortar y volver a llamar enseguida sigue la misma. */
+  /**
+   * Fragua #457 en tiempo real (APK 1.11): el teléfono habla directo con Gemini Live con el token y las instrucciones que
+   * da Deprocast. La escucha se pone en pausa (una sola sesión de audio, la de la llamada) y se retoma al cortar.
+   */
+  const llamarEnVivo = useCallback(async (): Promise<boolean> => {
+    if (!c) return false
+    const e = estado.current
+    const p = await requestRecordingPermissionsAsync()
+    if (!p.granted) { setError('Sin permiso de micrófono no puedo llamar.'); return true }
+    const l = await apiEmpezarLlamada(c, 'mastropiero', true)
+    if (!l.vivo) return false // la nube no puede: por turnos
+    if (activa && !e.pausada) { await pausar(); e.pausoPorLlamada = true }
+    // El aviso fijo: sin él, Android corta el micrófono con la pantalla apagada.
+    if (!activa) e.avisoPorLlamada = await prenderAvisoEscucha()
+    await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, shouldPlayInBackground: true }).catch(() => {})
+    e.llamada = { id: l.id, desde: l.inicio, estado: 'conectando', dijo: null, contesto: null, vivo: true }
+    setLlamada(e.llamada)
+    const cambiar = (x: Partial<EnLlamada>) => { const y = estado.current; if (y.llamada?.vivo) { y.llamada = { ...y.llamada, ...x }; setLlamada(y.llamada) } }
+    e.vivo = abrirLlamadaVivo({
+      config: l.vivo,
+      tokenNuevo: () => tokenLlamada(c),
+      alEstado: (estadoNuevo) => cambiar({ estado: estadoNuevo }),
+      alTexto: (t) => cambiar(t),
+      alError: (m) => { setFinLlamada(m); void cortarRef.current() },
+    })
+    return true
+  }, [c, activa, pausar])
+  const cortarRef = useRef<() => Promise<void>>(async () => {})
+
+  /** Fragua #457: llamar a un agente. En tiempo real si el APK puede; si no, por turnos sobre la escucha. */
   const llamar = useCallback(async () => {
     if (!c) return
     const e = estado.current
     setFinLlamada(null)
+    if (e.llamada) return
+    if (hayLlamadaVivo()) {
+      try { if (await llamarEnVivo()) return } catch (err) { setError(`No pude llamar: ${err instanceof Error ? err.message : String(err)}`); return }
+    }
     e.soloLlamada = !activa
     if (!activa) await empezar()
     if (!e.sesion) return // no pudo prender la escucha (el error ya está a la vista)
@@ -450,15 +490,28 @@ export function useEscucha(c: Credenciales | null) {
     try {
       const l = await apiEmpezarLlamada(c)
       try { e.ultimoDicho = (await traerAnteriores(c, Number.MAX_SAFE_INTEGER, 1)).mensajes.at(-1)?.id ?? 0 } catch { e.ultimoDicho = 0 }
-      e.llamada = { id: l.id, desde: l.inicio, estado: 'escuchando', dijo: null, contesto: null }
+      e.llamada = { id: l.id, desde: l.inicio, estado: 'escuchando', dijo: null, contesto: null, vivo: false }
       setLlamada(e.llamada)
       pintarAviso()
     } catch (err) { setError(`No pude llamar: ${err instanceof Error ? err.message : String(err)}`) }
-  }, [c, activa, empezar, seguir, pintarAviso])
+  }, [c, activa, empezar, seguir, pintarAviso, llamarEnVivo])
   const cortarLlamada = useCallback(async () => {
     const e = estado.current
     const l = e.llamada
     if (!l || !c) return
+    if (l.vivo) {
+      const v = e.vivo
+      e.vivo = null; e.llamada = null
+      setLlamada(null)
+      const r0 = v ? await v.terminar() : null
+      try {
+        const r = await apiTerminarLlamada(c, l.id, r0 ?? undefined)
+        setFinLlamada((x) => x ?? `Llamada de ${r.minutos ?? 1} min${r.turnos ? ' · quedó en tu corpus' : ''}`)
+      } catch (err) { setFinLlamada(`La llamada no se pudo cerrar en Deprocast: ${err instanceof Error ? err.message : String(err)}`) }
+      if (e.avisoPorLlamada) { e.avisoPorLlamada = false; void apagarAvisoEscucha() }
+      if (e.pausoPorLlamada) { e.pausoPorLlamada = false; await seguir() }
+      return
+    }
     callar(); e.hablando = false; e.silenciada = false
     if (e.tramo) await cerrarTramo()
     e.llamada = null; e.esperandoDesde = null
@@ -469,12 +522,15 @@ export function useEscucha(c: Credenciales | null) {
       setFinLlamada(`Llamada de ${r.minutos ?? 1} min${r.turnos ? ' · quedó en tu corpus' : ''}`)
     } catch (err) { setFinLlamada(`La llamada no se pudo cerrar en Deprocast: ${err instanceof Error ? err.message : String(err)}`) }
     if (e.soloLlamada) { e.soloLlamada = false; await parar() } else pintarAviso()
-  }, [c, cerrarTramo, parar, pintarAviso])
+  }, [c, cerrarTramo, parar, pintarAviso, seguir])
+  cortarRef.current = cortarLlamada
+  /** Callar al agente (en tiempo real corta el audio que llega; por turnos, la voz del teléfono). */
+  const callarAgente = useCallback(() => { const e = estado.current; if (e.vivo) e.vivo.callar(); else callar() }, [])
 
   // Fragua #457: en la llamada, la respuesta del agente se busca cada 1,5 s y se dice con su voz (también con la pantalla
   // apagada: el aviso fijo mantiene viva la app).
   useEffect(() => {
-    if (!llamada || !c) return
+    if (!llamada || llamada.vivo || !c) return
     const x = setInterval(async () => {
       const e = estado.current
       if (!e.llamada) return
@@ -503,7 +559,7 @@ export function useEscucha(c: Credenciales | null) {
   // Lo que dijo él en la llamada (la transcripción que vuelve al subir su turno).
   useEffect(() => alCambiar((r) => {
     const e = estado.current
-    if (!e.llamada) return
+    if (!e.llamada || e.llamada.vivo) return
     const suyo = r.subidos.filter((x) => x.modo === 'dictado' && x.texto).at(-1)
     if (suyo) { e.llamada = { ...e.llamada, dijo: suyo.texto }; setLlamada(e.llamada) }
   }), [])
@@ -519,5 +575,5 @@ export function useEscucha(c: Credenciales | null) {
   }, [activa, pintarAviso])
 
   return { activa, lectura, envios, enCola, enviadosHoy, grabando, error, empezar, parar, conversacion, preferencia, setPreferencia, ultimo, sesion, cierre, retorno, cerrarRetorno: () => setRetorno(null), conAviso, silenciar,
-    tomado, pausada, pausar, seguir, marcar, llamada, llamar, cortarLlamada, finLlamada, cerrarFinLlamada: () => setFinLlamada(null) }
+    tomado, pausada, pausar, seguir, marcar, llamada, llamar, cortarLlamada, callarAgente, finLlamada, cerrarFinLlamada: () => setFinLlamada(null) }
 }

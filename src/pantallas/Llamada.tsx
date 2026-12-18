@@ -7,10 +7,9 @@ import { useEffect, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useEscuchaGlobal } from '../escuchaGlobal'
 import { duracion } from '../logica/llamada'
-import { callar } from '../voz'
 import { ESP, LETRA, TOQUE, useTema } from '../tema'
 
-const ESTADO = { escuchando: 'Escuchando', pensando: 'Pensando', hablando: 'Hablando' } as const
+const ESTADO = { conectando: 'Conectando', escuchando: 'Escuchando', pensando: 'Pensando', hablando: 'Hablando', reconectando: 'Reconectando' } as const
 
 export function Llamada() {
   const t = useTema()
@@ -42,7 +41,7 @@ export function Llamada() {
           {e.tomado ? <Text style={[LETRA.chica, { color: t.mal }]}>Sin sonido: otra llamada tomó el micrófono.</Text> : null}
         </View>
         <View style={s.abajo}>
-          <Pressable onPress={() => callar()} disabled={l.estado !== 'hablando'} style={[s.boton, { borderColor: t.linea, opacity: l.estado === 'hablando' ? 1 : 0.4 }]} accessibilityRole="button" accessibilityLabel="Callar al agente">
+          <Pressable onPress={() => e.callarAgente()} disabled={l.estado !== 'hablando'} style={[s.boton, { borderColor: t.linea, opacity: l.estado === 'hablando' ? 1 : 0.4 }]} accessibilityRole="button" accessibilityLabel="Callar al agente">
             <Text style={[LETRA.titulo, { color: t.texto }]}>Callar</Text>
           </Pressable>
           <Pressable onPress={() => void e.cortarLlamada()} style={[s.boton, { backgroundColor: t.mal, borderColor: t.mal }]} accessibilityRole="button" accessibilityLabel="Cortar la llamada">

@@ -34,3 +34,14 @@ export const respuestasNuevas = (ms: Mensaje[], despuesDe: number) => ms.filter(
 
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 export const duracion = (desde: number, ahora: number) => mmss(ahora - desde)
+
+/** Un turno de la llamada en tiempo real (la transcripción de cada lado, que llega por pedazos). */
+export type TurnoVivo = { quien: 'el' | 'agente'; texto: string; en: number }
+/** Suma un pedazo de transcripción: se pega al último turno si es del mismo lado; si no, abre uno nuevo. */
+export function sumarTurno(turnos: TurnoVivo[], quien: 'el' | 'agente', texto: string, en: number): TurnoVivo {
+  const ultimo = turnos.at(-1)
+  if (ultimo && ultimo.quien === quien) { ultimo.texto += texto; return ultimo }
+  const nuevo = { quien, texto, en }
+  turnos.push(nuevo)
+  return nuevo
+}
