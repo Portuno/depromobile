@@ -71,6 +71,7 @@ import { Calendario } from './src/pantallas/Calendario'
 import { Correo } from './src/pantallas/Correo'
 import { Musica } from './src/pantallas/Musica'
 import { Voces } from './src/pantallas/Voces'
+import { Academia } from './src/pantallas/Academia'
 import { Llamada } from './src/pantallas/Llamada'
 import { Conexiones } from './src/pantallas/Conexiones'
 import { Metricas } from './src/pantallas/Metricas'
@@ -212,6 +213,7 @@ export default function App() {
               : modulo === 'correo' ? <Correo c={c} avisar={setCartel} />
               : modulo === 'musica' ? <Musica c={c} />
               : modulo === 'voces' ? <Voces c={c} avisar={setCartel} />
+              : modulo === 'academia' ? <Academia c={c} cerrar={() => setModulo('menu')} />
               : modulo === 'conexiones' ? <Conexiones c={c} />
               : modulo === 'metricas' ? <Metricas c={c} />
               : modulo === 'diario' ? <Diario c={c} irA={setModulo} avisar={setCartel} />

@@ -50,6 +50,7 @@ export function Menu({ c, irA, desvincular, avisar, dictar, adjuntar }: { c: Cre
       case 'mapa': return x.recorrido ? 'Anotando' : 'Recorrido apagado'
       case 'escucha': return e.llamada ? '☎ En llamada' : e.activa ? (e.pausada ? 'En pausa' : e.tomado ? 'Sin sonido' : e.grabando ? '● Grabando' : 'Escuchando') : 'Apagada'
       case 'voces': return 'Tu voz y la de cada agente'
+      case 'academia': return 'Practicar'
       case 'validar': return x.validar ? `${x.validar} esperan` : 'Nada pendiente'
       case 'actividad': return `${x.pasos.toLocaleString('es-AR')} pasos`
       case 'audios': return x.audios.n ? `${x.audios.n} · ${mb(x.audios.bytes)}` : 'Ninguno todavía'

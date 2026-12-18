@@ -100,6 +100,17 @@ export const olvidarVozPropia = (c: Credenciales) => pedir<VozPropia>(c, 'voz/pr
 // ─── Fragua #458: la voz de cada agente (asignada en la nube) ───
 export type VozAgente = { telefono: string | null; nube: string | null; velocidad: number; tono: number; idioma: string; citas: boolean }
 export type TarjetaVoz = { clave: string; nombre: string; para: string; input: string; proceso: string; output: string; hoy: string; voz: VozAgente }
+// ─── la Academia (la práctica, sobre el mismo perfil que la web) ───
+export type ItemPx = { id: string; q: string; ops: string[]; c: number; ex: string }
+export type TemaPx = { dom: string; n: number; nombre: string; casa: string | null; nivel: string | null; verificado: number; mejor: number | null }
+export type TandaPx = { tema: TemaPx; preguntas: ItemPx[]; preparando: boolean; aprueba: number }
+export type CasaPx = { id: string; nombre: string; dominios: { id: string; nombre: string; verificado: number }[] }
+export const traerPractica = (c: Credenciales, o: { dom?: string; n?: number; azar?: boolean } = {}) =>
+  pedir<TandaPx>(c, `academia${o.azar ? '?azar=1' : o.dom ? `?dom=${encodeURIComponent(o.dom)}${o.n ? `&n=${o.n}` : ''}` : ''}`)
+export const traerTemasPx = (c: Credenciales) => pedir<{ casas: CasaPx[] }>(c, 'academia/temas')
+export const anotarTanda = (c: Credenciales, x: { dom: string; n: number; respuestas?: { id: string; ok: boolean }[]; aprobar?: boolean }) =>
+  pedir<{ ok: number; tot: number; paso: boolean; minimo: number; tema: TemaPx }>(c, 'academia', { method: 'POST', body: JSON.stringify(x) })
+
 export const traerVoces = (c: Credenciales) => pedir<{ agentes: TarjetaVoz[]; nube: Record<string, string> }>(c, 'voces')
 export const asignarVoz = (c: Credenciales, clave: string, voz: Partial<VozAgente>) => pedir<{ clave: string; voz: VozAgente }>(c, 'voces', { method: 'POST', body: JSON.stringify({ clave, voz }) })
 export const probarVozNube = (c: Credenciales, nube: string, texto: string) => pedir<{ audio: string }>(c, 'voces/probar', { method: 'POST', body: JSON.stringify({ nube, texto }) })

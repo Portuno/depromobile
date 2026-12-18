@@ -2,7 +2,7 @@
  * Los módulos de la app (Mobile 2.0): un solo lugar con su nombre, su ícono y para qué sirve. La barra de abajo muestra
  * cinco; el Menú, todos, agrupados por tema (Mobile 2.13).
  */
-export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones' | 'metricas' | 'voces'
+export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones' | 'metricas' | 'voces' | 'academia'
 
 export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: string }> = {
   inicio: { nombre: 'Inicio', icono: '◎', para: 'Lo de ahora y lo pendiente' },
@@ -32,6 +32,7 @@ export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: stri
   conexiones: { nombre: 'Conexiones', icono: '🔌', para: 'Qué anda y qué no' },
   metricas: { nombre: 'Métricas', icono: '📈', para: 'Cuánto usás la app' },
   voces: { nombre: 'Voces', icono: '🗣', para: 'Tu voz y la de cada agente' },
+  academia: { nombre: 'Academia', icono: '🎓', para: 'Practicar: 12 preguntas por nivel' },
 }
 
 /** Los fijos de abajo (se pasa de uno a otro deslizando). Al abrir, Inicio. */
@@ -43,7 +44,7 @@ export function vecinoEnBarra(actual: Modulo, lado: -1 | 1): Modulo | null {
 }
 /** El Menú, por tema (Mobile 2.13). */
 export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
-  { nombre: 'Mente', modulos: ['hoy', 'calendario', 'run', 'diario', 'validar', 'buscar', 'semana', 'musica'] },
+  { nombre: 'Mente', modulos: ['hoy', 'academia', 'calendario', 'run', 'diario', 'validar', 'buscar', 'semana', 'musica'] },
   { nombre: 'Cuerpo', modulos: ['actividad', 'sueno', 'animo', 'respirar'] },
   { nombre: 'Plata', modulos: ['plata', 'compras', 'gasto'] },
   { nombre: 'Gente', modulos: ['gente', 'correo'] },
@@ -87,6 +88,7 @@ export const ACCIONES: Record<Modulo, Accion[]> = {
   mapa: [{ nombre: 'Recorrido' }, { nombre: 'Paradas' }, { nombre: 'Marcar lugar' }],
   escucha: [{ nombre: 'Prender o apagar' }, { nombre: 'Pausa y marcar' }, { nombre: 'Llamar', icono: '☎' }, { nombre: 'Tus charlas' }],
   voces: [{ nombre: 'Enseñar tu voz' }, { nombre: 'La voz de cada agente' }, { nombre: 'Probar' }],
+  academia: [{ nombre: '12 preguntas' }, { nombre: 'Elegir tema y nivel' }, { nombre: 'Al azar', icono: '🎲' }],
   audios: [{ nombre: 'Escuchar' }, { nombre: 'Compartir' }],
   estado: [{ nombre: 'Qué llega y cuándo' }],
   conexiones: [{ nombre: 'Qué falla' }, { nombre: 'Reconectar' }],
