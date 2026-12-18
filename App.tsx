@@ -70,6 +70,8 @@ import { Inicio } from './src/pantallas/Inicio'
 import { Calendario } from './src/pantallas/Calendario'
 import { Correo } from './src/pantallas/Correo'
 import { Musica } from './src/pantallas/Musica'
+import { Voces } from './src/pantallas/Voces'
+import { Llamada } from './src/pantallas/Llamada'
 import { Conexiones } from './src/pantallas/Conexiones'
 import { Metricas } from './src/pantallas/Metricas'
 import { anotarModulo, registrarUsoApp } from './src/uso-app'
@@ -209,6 +211,7 @@ export default function App() {
               : modulo === 'calendario' ? <Calendario c={c} avisar={setCartel} />
               : modulo === 'correo' ? <Correo c={c} avisar={setCartel} />
               : modulo === 'musica' ? <Musica c={c} />
+              : modulo === 'voces' ? <Voces c={c} avisar={setCartel} />
               : modulo === 'conexiones' ? <Conexiones c={c} />
               : modulo === 'metricas' ? <Metricas c={c} />
               : modulo === 'diario' ? <Diario c={c} irA={setModulo} avisar={setCartel} />
@@ -231,6 +234,7 @@ export default function App() {
               : modulo === 'captura' ? <Captura cerrar={() => { setModulo('menu'); void registrarFondo(); void registrarAvisos(c).catch(() => {}) }} />
               : <Menu c={c} irA={setModulo} desvincular={desvincular} avisar={setCartel} dictar={() => { setModulo('hoy'); setDictar(Date.now()) }} adjuntar={() => { setModulo('hoy'); setBandeja(Date.now()) }} />}
           </Animated.View>
+          <Llamada />
           <Barra actual={modulo} irA={setModulo} />
           </ConTeclado>
         </EscuchaGlobal>

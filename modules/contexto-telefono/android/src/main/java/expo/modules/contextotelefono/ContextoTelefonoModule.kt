@@ -3,6 +3,7 @@ package expo.modules.contextotelefono
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.net.wifi.WifiManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -32,6 +33,18 @@ class ContextoTelefonoModule : Module() {
       .distinct()
   } catch (_: Exception) { emptyList() }
 
+  /**
+   * Fragua #456: si hay una llamada (de teléfono o de voz por internet) y si el sistema le silenció el micrófono a esta
+   * app (Android 10+: otra app con prioridad, como una llamada, se lo tomó). Solo ve las grabaciones de esta app.
+   */
+  private fun audio(ctx: Context): Map<String, Boolean> = try {
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    val modo = am?.mode ?: AudioManager.MODE_NORMAL
+    val llamada = modo == AudioManager.MODE_IN_CALL || modo == AudioManager.MODE_IN_COMMUNICATION || modo == 4 /* CALL_SCREENING */
+    val silenciado = if (Build.VERSION.SDK_INT >= 29) am?.activeRecordingConfigurations?.any { it.isClientSilenced } ?: false else false
+    mapOf("llamada" to llamada, "silenciado" to silenciado)
+  } catch (_: Exception) { mapOf("llamada" to false, "silenciado" to false) }
+
   override fun definition() = ModuleDefinition {
     Name("ContextoTelefono")
 
@@ -39,6 +52,12 @@ class ContextoTelefonoModule : Module() {
     Function("leer") {
       val ctx = contexto ?: return@Function null
       mapOf("wifi" to wifi(ctx), "bt" to audioBluetooth(ctx))
+    }
+
+    // { llamada: false, silenciado: false }
+    Function("audio") {
+      val ctx = contexto ?: return@Function null
+      audio(ctx)
     }
   }
 }

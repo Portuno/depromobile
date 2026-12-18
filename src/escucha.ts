@@ -18,6 +18,15 @@
  * charla (logica/escucha.ts): graba la voz de los demás solo si hablaste hace poco, y un tramo con otra voz de verdad va
  * como conversación (por turnos, con quién dijo qué). «Solo yo» y «Charla» quedan como preferencias fijas. Y el audio
  * ya no se borra: después de subir, queda guardado en el teléfono (audios.ts).
+ *
+ * La grabadora (Fragua #460 y #456): cada tramo lleva su nivel real (medio, máximo y el piso). Un vigía nota cuando el
+ * sistema le toma el micrófono (una llamada): avisa en el momento, no graba horas de nada y retoma sola cuando vuelve el
+ * sonido. Pausa (suelta el micrófono) y marca («esto importa»). El aviso fijo dice si de verdad graba y hace cuánto, y el
+ * cierre dice cuánto quedó sin sonido y cuánto de cada hora se rescató.
+ *
+ * La llamada en vivo (Fragua #457): en la misma sesión de audio, sin botón entre turnos. El turno termina con 1,6 s de
+ * silencio; lo que dice va al chat como turno de la llamada; la respuesta se dice con la voz del agente; si habla
+ * encima, el agente se calla.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -39,6 +48,13 @@ import { ajustesCaptura } from './captura'
 import { corteEntre, resumenRetorno, sesionNueva, textoDeCierre, type Sesion } from './logica/vigia'
 import { cuentaComoVoz, enCharla, modoDelTramo, OTRA_VOZ_CONVERSACION, type Preferencia } from './logica/escucha'
 import { fijarAjuste, leerAjuste } from './almacen'
+import { crearVigiaMicrofono, textoDelAviso } from './logica/grabadora'
+import { sumarHora } from './logica/vigia'
+import { crearInterrupcion, FIN_TURNO_MS, respuestasNuevas } from './logica/llamada'
+import { audioTelefono } from '../modules/contexto-telefono'
+import { avisoGrabadora, quitarAvisoGrabadora } from './avisos'
+import { callar, decir } from './voz'
+import { empezarLlamada as apiEmpezarLlamada, marcarMomento, terminarLlamada as apiTerminarLlamada, traerAnteriores } from './api'
 
 export type Envio = { en: number; modo: string; texto: string | null; error?: string }
 const CUADRO_MS = 100
@@ -47,10 +63,12 @@ const MIN_MS = 700 // menos que esto no es habla
 // En conversación se corta por turnos: una pausa más corta (para saber quién dijo qué).
 const FIN_CONV_MS = 800
 
-type Acumulado = { minuto: number; hablo: number; escucho: number; ruido: number; silencio: number; voz: number; vozN: number; cerca: number; cercaN: number; piso: number; pisoN: number; pasos0: number; caminando: number }
-const nuevoMinuto = (t: number, pasos: number): Acumulado => ({ minuto: Math.floor(t / 60_000) * 60_000, hablo: 0, escucho: 0, ruido: 0, silencio: 0, voz: 0, vozN: 0, cerca: 0, cercaN: 0, piso: 0, pisoN: 0, pasos0: pasos, caminando: 0 })
+type Acumulado = { minuto: number; hablo: number; escucho: number; ruido: number; silencio: number; voz: number; vozN: number; cerca: number; cercaN: number; piso: number; pisoN: number; pasos0: number; caminando: number; conSonido: number; sinSonido: number }
+const nuevoMinuto = (t: number, pasos: number): Acumulado => ({ minuto: Math.floor(t / 60_000) * 60_000, hablo: 0, escucho: 0, ruido: 0, silencio: 0, voz: 0, vozN: 0, cerca: 0, cercaN: 0, piso: 0, pisoN: 0, pasos0: pasos, caminando: 0, conSonido: 0, sinSonido: 0 })
 const prom = (s: number, n: number) => (n ? Math.round((s / n) * 10) / 10 : null)
-type Tramo = { id: string; uri: string; inicio: number; ultimaVoz: number; dictado: number; escucha: number; ruido: number; voz: number; otras: number; caminando: boolean; conv: boolean; grabando: Promise<unknown> }
+type Tramo = { id: string; uri: string; inicio: number; ultimaVoz: number; dictado: number; escucha: number; ruido: number; voz: number; otras: number; caminando: boolean; conv: boolean; grabando: Promise<unknown>; dbSuma: number; dbN: number; dbMax: number; piso: number; llamada: number | null }
+/** La llamada en curso (Fragua #457): pensando = se mandó su turno y espera la respuesta; hablando = el agente habla. */
+export type EnLlamada = { id: number; desde: number; estado: 'escuchando' | 'pensando' | 'hablando'; dijo: string | null; contesto: string | null }
 const CLAVE_PREF = 'escucha_preferencia'
 
 export function useEscucha(c: Credenciales | null) {
@@ -74,6 +92,12 @@ export function useEscucha(c: Credenciales | null) {
   const [cierre, setCierre] = useState<string | null>(null)
   const [retorno, setRetorno] = useState<string | null>(null)
   const [conAviso, setConAviso] = useState(false)
+  // Fragua #456 y #460: el micrófono tomado (desde cuándo, y si el teléfono dice que hay una llamada), la pausa.
+  const [tomado, setTomado] = useState<{ desde: number; llamada: boolean } | null>(null)
+  const [pausada, setPausada] = useState(false)
+  // Fragua #457: la llamada en curso y lo que dejó la última.
+  const [llamada, setLlamada] = useState<EnLlamada | null>(null)
+  const [finLlamada, setFinLlamada] = useState<string | null>(null)
   const estado = useRef({
     sesion: null as Sesion | null, ultimoCuadro: null as number | null, fueraDesde: null as number | null,
     // Mientras Mastropiero habla (contestar en voz), no se graba: si no, se escucharía a sí mismo.
@@ -89,6 +113,11 @@ export function useEscucha(c: Credenciales | null) {
     pintadoEn: 0, estadoPintado: '',
     // Mobile 2.0: la última vez que hablaste vos (para saber si estás en una charla) y lo último que se pintó.
     ultimaVozPropia: null as number | null, charlaPintada: false,
+    // Fragua #456: el vigía del micrófono y lo último que dijo el teléfono (llamada, micrófono silenciado).
+    vigia: crearVigiaMicrofono(), telefono: null as ReturnType<typeof audioTelefono>, tomadoDesde: null as number | null,
+    pausada: false, pausaDesde: null as number | null, desde: 0,
+    // Fragua #457: la llamada (id y desde), el último mensaje del agente ya dicho, si habla ahora y el detector de «me pisa».
+    llamada: null as EnLlamada | null, ultimoDicho: 0, esperandoDesde: null as number | null, hablando: false, interrupcion: crearInterrupcion(), soloLlamada: false,
   })
 
   // Lo que sube la sincronización de la app (de cualquier pantalla) aparece en «lo que se dijo».
@@ -112,6 +141,11 @@ export function useEscucha(c: Credenciales | null) {
       pasos: Math.max(0, e.pasos - a.pasos0), caminando: seg(a.caminando), lat: u?.lat ?? null, lon: u?.lon ?? null, precision: u?.precision ?? null,
     }
     void guardarMinuto(m.minuto, m).catch(() => {})
+    if (e.sesion && (a.conSonido || a.sinSonido)) {
+      e.sesion.horas ??= {}
+      if (a.conSonido) sumarHora(e.sesion.horas, a.minuto, true, Math.round(a.conSonido / 10))
+      if (a.sinSonido) sumarHora(e.sesion.horas, a.minuto, false, Math.round(a.sinSonido / 10))
+    }
   }, [])
 
   /** Cierra el tramo en curso: el archivo queda terminado y entra a la cola (o se borra, si no era habla). */
@@ -124,7 +158,7 @@ export function useEscucha(c: Credenciales | null) {
     await tramo.grabando.catch(() => {})
     try { await stream.stopFileRecordingAsync() } catch { /* no había grabación: el archivo, si existe, lo recupera el próximo arranque */ }
     const dur = tramo.ultimaVoz - tramo.inicio
-    const modo = modoDelTramo(prefRef.current, tramo)
+    const modo = tramo.llamada ? 'dictado' : modoDelTramo(prefRef.current, tramo)
     const poca = modo === 'conversacion' ? tramo.voz < 4 : tramo.dictado + tramo.escucha < 4
     const ses = e.sesion
     if (dur < MIN_MS || poca || !c) {
@@ -136,7 +170,10 @@ export function useEscucha(c: Credenciales | null) {
     // Dónde se dijo (Fragua #285): el último lugar conocido, si la ubicación está prendida en Captura y permisos.
     const p = e.conUbicacion ? ultimoPunto() : null
     const lugar = p && tramo.inicio - p.en < 15 * 60_000 ? { lat: p.lat, lon: p.lon } : {}
-    await cerrarTramoEnDisco(tramo.id, { uri: tramo.uri, meta: { id: tramo.id, modo, inicio: tramo.inicio, fin: tramo.ultimaVoz, caminando: tramo.caminando, ...lugar } })
+    // Fragua #460: el nivel real del tramo. Fragua #457: si es un turno de la llamada.
+    const nivel = tramo.dbN ? { db: Math.round((tramo.dbSuma / tramo.dbN) * 10) / 10, dbMax: Math.round(tramo.dbMax * 10) / 10, piso: tramo.piso } : {}
+    await cerrarTramoEnDisco(tramo.id, { uri: tramo.uri, meta: { id: tramo.id, modo, inicio: tramo.inicio, fin: tramo.ultimaVoz, caminando: tramo.caminando, ...lugar, ...nivel, ...(tramo.llamada ? { llamada: tramo.llamada } : {}) } })
+    if (tramo.llamada && e.llamada?.id === tramo.llamada) { e.esperandoDesde = Date.now(); e.llamada = { ...e.llamada, estado: 'pensando' }; setLlamada(e.llamada) }
     if (ses) { if (modo === 'dictado') ses.dictados++; else if (modo === 'pasivo') ses.notas++; else ses.charlas++; setSesion({ ...ses }) }
     setEnCola((n) => n + 1)
     void sincronizar(c) // a disco primero; a la red, en cuanto se pueda
@@ -152,6 +189,10 @@ export function useEscucha(c: Credenciales | null) {
     if (corte && e.sesion) e.sesion.cortes.push(corte)
     e.ultimoCuadro = t
     const r = e.rasgos.cuadro(x)
+    // Fragua #456: ¿el sistema le tomó el micrófono? (ceros, un minuto plano, o el teléfono lo dice)
+    const cambio = e.vigia.cuadro(t, r.db, e.telefono)
+    if (cambio === 'tomado') alTomarse(e.vigia.estado.desde ?? t)
+    else if (cambio === 'volvio') alVolver(t)
     const l = e.conciencia.cuadro({ t, db: r.db, voz: r.voz, cerca: null, caminando: e.caminando, levantado: e.levantado })
     if (t - e.pintadoEn >= 500 || l.estado !== e.estadoPintado) { e.pintadoEn = t; e.estadoPintado = l.estado; setLectura(l) }
     // La capa del minuto: qué se oyó en estos 100 ms.
@@ -163,8 +204,12 @@ export function useEscucha(c: Credenciales | null) {
     else a.silencio++
     a.piso += l.piso; a.pisoN++
     if (e.caminando) a.caminando++
+    if (e.tomadoDesde != null) { a.sinSonido++; return } // tomado: no se graba nada (ya se cerró lo que había)
+    a.conSonido++
     if (e.ocupado) return
-    if (e.silenciada && !e.tramo) return // Mastropiero está hablando: no se empieza a grabar
+    // Fragua #457: en la llamada, si habla encima del agente (más fuerte que el eco, 400 ms), el agente se calla.
+    if (e.llamada && e.hablando && e.interrupcion.cuadro(t, r.db, r.voz)) { e.hablando = false; e.silenciada = false; callar(); e.llamada = { ...e.llamada, estado: 'escuchando' }; setLlamada(e.llamada) }
+    if (e.silenciada && !e.tramo) return // el agente está hablando: no se empieza a grabar
     // Tu voz directa siempre; la de los demás, solo si estás en una charla (Auto: hablaste hace poco; Charla: siempre).
     const pref = prefRef.current
     const directa = l.fuente === 'voz_directa'
@@ -172,8 +217,9 @@ export function useEscucha(c: Credenciales | null) {
     if (directa) e.ultimaVozPropia = t
     const charla = enCharla(pref, e.ultimaVozPropia, t)
     if (charla !== e.charlaPintada) { e.charlaPintada = charla; setConversacion(charla) }
-    const hayVoz = cuentaComoVoz(pref, { directa, otra }, charla)
-    const conv = pref === 'charla' || (pref === 'auto' && otra)
+    // En la llamada cuenta solo su voz directa: es un turno suyo, nunca una charla con otros.
+    const hayVoz = e.llamada ? directa : cuentaComoVoz(pref, { directa, otra }, charla)
+    const conv = !e.llamada && (pref === 'charla' || (pref === 'auto' && otra))
     if (hayVoz) {
       if (!e.tramo) {
         const id = claveNueva(t)
@@ -181,7 +227,7 @@ export function useEscucha(c: Credenciales | null) {
         const meta = { modo: l.estado === 'dictado' ? 'dictado' : 'pasivo', caminando: !!e.caminando, conv }
         // Primero anotado en disco, después a grabar: si la app se corta, el tramo se recupera al abrir.
         const grabando = anotarTramo(id, uri, t, meta).then(() => stream.startFileRecordingAsync({ format: 'wav', uri }))
-        e.tramo = { id, uri, inicio: t, ultimaVoz: t, dictado: 0, escucha: 0, ruido: 0, voz: 0, otras: 0, caminando: !!e.caminando, conv, grabando }
+        e.tramo = { id, uri, inicio: t, ultimaVoz: t, dictado: 0, escucha: 0, ruido: 0, voz: 0, otras: 0, caminando: !!e.caminando, conv, grabando, dbSuma: 0, dbN: 0, dbMax: -160, piso: l.piso, llamada: e.llamada?.id ?? null }
         setGrabando({ desde: t, conv })
         e.ocupado = true
         void grabando.catch(() => { if (e.tramo?.id === id) e.tramo = null; void cerrarTramoEnDisco(id, null) }).finally(() => { e.ocupado = false })
@@ -190,6 +236,7 @@ export function useEscucha(c: Credenciales | null) {
       e.tramo.ultimaVoz = t
     }
     if (e.tramo) {
+      if (Number.isFinite(r.db)) { e.tramo.dbSuma += r.db; e.tramo.dbN++; e.tramo.dbMax = Math.max(e.tramo.dbMax, r.db) }
       if (hayVoz) e.tramo.voz++
       if (otra) e.tramo.otras++
       // En Auto, el tramo pasa a conversación (se corta por turnos) en cuanto hubo otra voz de verdad.
@@ -197,12 +244,38 @@ export function useEscucha(c: Credenciales | null) {
       if (l.estado === 'dictado') e.tramo.dictado++
       else if (l.estado === 'escucha') e.tramo.escucha++
       else e.tramo.ruido++
-      if (debeCerrar(e.tramo, t, e.tramo.conv ? FIN_CONV_MS : FIN_MS, false)) {
+      if (debeCerrar(e.tramo, t, e.tramo.llamada ? FIN_TURNO_MS : e.tramo.conv ? FIN_CONV_MS : FIN_MS, false)) {
         e.ocupado = true
         void cerrarTramo().finally(() => { e.ocupado = false })
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cerrarTramo, cerrarMinuto])
+
+  /** El aviso fijo: si de verdad graba y hace cuánto (cada minuto y en cada cambio). */
+  const pintarAviso = useCallback((alerta?: { titulo: string; cuerpo: string }) => {
+    const e = estado.current
+    const tx = textoDelAviso({ pausada: e.pausada, tomado: e.tomadoDesde != null ? { desde: e.tomadoDesde } : null, grabando: !!e.tramo, llamada: !!e.llamada, desde: e.llamada?.desde ?? e.desde, ahora: Date.now() })
+    void avisoGrabadora(tx.titulo, tx.cuerpo, alerta ? { alerta } : {})
+  }, [])
+
+  /** Fragua #456: el micrófono quedó tomado. Se cierra lo que se grababa, se avisa en el momento y se espera a que vuelva. */
+  function alTomarse(desde: number) {
+    const e = estado.current
+    e.tomadoDesde = desde
+    const enLlamada = !!e.telefono?.llamada
+    setTomado({ desde, llamada: enLlamada })
+    if (e.tramo && !e.ocupado) { e.ocupado = true; void cerrarTramo().finally(() => { e.ocupado = false }) }
+    pintarAviso({ titulo: 'Se cortó el sonido de la grabadora', cuerpo: enLlamada ? 'Hay una llamada con el micrófono. Grabá con otro dispositivo; retomo sola al cortar.' : 'Algo tomó el micrófono. Retomo sola cuando vuelva el sonido; si no, cortá desde la escucha.' })
+  }
+  /** Volvió el sonido: el rato sin sonido queda en la sesión (para el cierre) y sigue como siempre. */
+  function alVolver(t: number) {
+    const e = estado.current
+    if (e.tomadoDesde != null && e.sesion) { (e.sesion.tomas ??= []).push({ desde: e.tomadoDesde, hasta: t }); setSesion({ ...e.sesion }) }
+    e.tomadoDesde = null
+    setTomado(null)
+    pintarAviso()
+  }
 
   const onBuffer = useCallback((b: AudioStreamBuffer) => {
     const e = estado.current
@@ -247,7 +320,7 @@ export function useEscucha(c: Credenciales | null) {
       }
       const fueraDesde = e.fueraDesde
       e.fueraDesde = null
-      if (fueraDesde == null) return
+      if (fueraDesde == null || e.pausada) return
       // Un momento para que, si el micrófono siguió, llegue un cuadro fresco.
       reloj = setTimeout(async () => {
         const r = resumenRetorno({ fueraDesde, vuelta: Date.now(), ultimoCuadro: e.ultimoCuadro, cortes: e.sesion?.cortes ?? [] })
@@ -280,6 +353,12 @@ export function useEscucha(c: Credenciales | null) {
     try { await stream.start(); setActiva(true) } catch (err) { return setError(err instanceof Error ? err.message : String(err)) }
     const ses = sesionNueva(Date.now())
     e.sesion = ses
+    e.desde = ses.desde
+    e.vigia.reiniciar()
+    e.tomadoDesde = null
+    setTomado(null)
+    e.pausada = false
+    setPausada(false)
     e.ultimoCuadro = null
     e.fueraDesde = null
     setSesion({ ...ses })
@@ -287,6 +366,7 @@ export function useEscucha(c: Credenciales | null) {
     setRetorno(null)
     // El aviso fijo en la barra: sin él, Android corta el micrófono con la pantalla apagada (Fragua #283).
     setConAviso(await prenderAvisoEscucha())
+    pintarAviso()
     // Los pasos por el sensor del teléfono (no por GPS), si está y diste el permiso; si no, el acelerómetro.
     e.pasosSensor = null
     if (capta(aj, 'pasos')) {
@@ -295,6 +375,7 @@ export function useEscucha(c: Credenciales | null) {
         if ((await Pedometer.isAvailableAsync()) && (await Pedometer.requestPermissionsAsync()).granted) e.pedSub = Pedometer.watchStepCount((r) => { e.pasosSensor = r.steps })
       } catch { /* sin sensor: el acelerómetro */ }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream])
 
   const parar = useCallback(async () => {
@@ -302,6 +383,12 @@ export function useEscucha(c: Credenciales | null) {
     if (e.tramo) await cerrarTramo()
     stream.stop()
     if (e.acum) { cerrarMinuto(Date.now()); e.acum = null }
+    // Lo que quedó abierto (tomado o en pausa) se cierra para el cierre.
+    const ahora = Date.now()
+    if (e.sesion && e.tomadoDesde != null) (e.sesion.tomas ??= []).push({ desde: e.tomadoDesde, hasta: ahora })
+    if (e.sesion && e.pausada && e.pausaDesde != null) (e.sesion.pausas ??= []).push({ desde: e.pausaDesde, hasta: ahora })
+    e.tomadoDesde = null; setTomado(null); e.pausada = false; e.pausaDesde = null; setPausada(false)
+    void quitarAvisoGrabadora()
     e.pedSub?.remove(); e.pedSub = null; e.pasosSensor = null
     setActiva(false)
     setConversacion(false)
@@ -326,5 +413,111 @@ export function useEscucha(c: Credenciales | null) {
     if (si && e.tramo && !e.ocupado) { e.ocupado = true; void cerrarTramo().finally(() => { e.ocupado = false }) }
   }, [cerrarTramo])
 
-  return { activa, lectura, envios, enCola, enviadosHoy, grabando, error, empezar, parar, conversacion, preferencia, setPreferencia, ultimo, sesion, cierre, retorno, cerrarRetorno: () => setRetorno(null), conAviso, silenciar }
+  /** Fragua #460: pausa. Suelta el micrófono (otra app o una llamada lo pueden usar); el aviso sigue y dice «en pausa». */
+  const pausar = useCallback(async () => {
+    const e = estado.current
+    if (!activa || e.pausada) return
+    if (e.tramo) await cerrarTramo()
+    try { stream.stop() } catch { /* ya estaba parado */ }
+    e.pausada = true; e.pausaDesde = Date.now(); setPausada(true)
+    pintarAviso()
+  }, [activa, cerrarTramo, stream, pintarAviso])
+  const seguir = useCallback(async () => {
+    const e = estado.current
+    if (!e.pausada) return
+    if (e.sesion && e.pausaDesde != null) (e.sesion.pausas ??= []).push({ desde: e.pausaDesde, hasta: Date.now() })
+    e.pausada = false; e.pausaDesde = null; setPausada(false)
+    e.ultimoCuadro = null // la pausa no es un corte
+    e.vigia.reiniciar()
+    try { await stream.start() } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+    pintarAviso()
+  }, [stream, pintarAviso])
+  /** Fragua #460: marcar un momento («esto importa»). Queda en el Diario con la hora. */
+  const marcar = useCallback(async (nota?: string) => {
+    if (!c) return false
+    try { await marcarMomento(c, Date.now(), nota); const e = estado.current; if (e.sesion) { e.sesion.marcas = (e.sesion.marcas ?? 0) + 1; setSesion({ ...e.sesion }) } return true } catch (err) { setError(`No pude marcar: ${err instanceof Error ? err.message : String(err)}`); return false }
+  }, [c])
+
+  /** Fragua #457: llamar a un agente. Prende la escucha si hacía falta; cortar y volver a llamar enseguida sigue la misma. */
+  const llamar = useCallback(async () => {
+    if (!c) return
+    const e = estado.current
+    setFinLlamada(null)
+    e.soloLlamada = !activa
+    if (!activa) await empezar()
+    if (!e.sesion) return // no pudo prender la escucha (el error ya está a la vista)
+    if (e.pausada) await seguir()
+    try {
+      const l = await apiEmpezarLlamada(c)
+      try { e.ultimoDicho = (await traerAnteriores(c, Number.MAX_SAFE_INTEGER, 1)).mensajes.at(-1)?.id ?? 0 } catch { e.ultimoDicho = 0 }
+      e.llamada = { id: l.id, desde: l.inicio, estado: 'escuchando', dijo: null, contesto: null }
+      setLlamada(e.llamada)
+      pintarAviso()
+    } catch (err) { setError(`No pude llamar: ${err instanceof Error ? err.message : String(err)}`) }
+  }, [c, activa, empezar, seguir, pintarAviso])
+  const cortarLlamada = useCallback(async () => {
+    const e = estado.current
+    const l = e.llamada
+    if (!l || !c) return
+    callar(); e.hablando = false; e.silenciada = false
+    if (e.tramo) await cerrarTramo()
+    e.llamada = null; e.esperandoDesde = null
+    setLlamada(null)
+    await sincronizar(c).catch(() => null) // su último turno, antes de cerrar la transcripción
+    try {
+      const r = await apiTerminarLlamada(c, l.id)
+      setFinLlamada(`Llamada de ${r.minutos ?? 1} min${r.turnos ? ' · quedó en tu corpus' : ''}`)
+    } catch (err) { setFinLlamada(`La llamada no se pudo cerrar en Deprocast: ${err instanceof Error ? err.message : String(err)}`) }
+    if (e.soloLlamada) { e.soloLlamada = false; await parar() } else pintarAviso()
+  }, [c, cerrarTramo, parar, pintarAviso])
+
+  // Fragua #457: en la llamada, la respuesta del agente se busca cada 1,5 s y se dice con su voz (también con la pantalla
+  // apagada: el aviso fijo mantiene viva la app).
+  useEffect(() => {
+    if (!llamada || !c) return
+    const x = setInterval(async () => {
+      const e = estado.current
+      if (!e.llamada) return
+      // Se busca siempre (una respuesta puede venir en partes); «pensando» se suelta a los 2 minutos sin nada.
+      if (e.esperandoDesde != null && Date.now() - e.esperandoDesde > 120_000) { e.esperandoDesde = null; e.llamada = { ...e.llamada, estado: 'escuchando' }; setLlamada(e.llamada) }
+      try {
+        const nuevas = respuestasNuevas((await traerAnteriores(c, Number.MAX_SAFE_INTEGER, 6)).mensajes, e.ultimoDicho)
+        if (!nuevas.length || !e.llamada) return
+        e.ultimoDicho = nuevas.at(-1)!.id
+        e.esperandoDesde = null
+        const texto = nuevas.map((m) => m.texto).join('\n\n')
+        e.llamada = { ...e.llamada, estado: 'hablando', contesto: texto }
+        setLlamada(e.llamada)
+        void decir(texto, (si) => {
+          const y = estado.current
+          if (si) { y.hablando = true; y.silenciada = true; y.interrupcion.empezar(Date.now()); return }
+          if (!y.hablando) return // ya lo había interrumpido
+          y.hablando = false; y.silenciada = false
+          if (y.llamada) { y.llamada = { ...y.llamada, estado: 'escuchando' }; setLlamada(y.llamada) }
+        })
+      } catch { /* sin red: reintenta en 1,5 s */ }
+    }, 1500)
+    return () => clearInterval(x)
+  }, [llamada?.id, c]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lo que dijo él en la llamada (la transcripción que vuelve al subir su turno).
+  useEffect(() => alCambiar((r) => {
+    const e = estado.current
+    if (!e.llamada) return
+    const suyo = r.subidos.filter((x) => x.modo === 'dictado' && x.texto).at(-1)
+    if (suyo) { e.llamada = { ...e.llamada, dijo: suyo.texto }; setLlamada(e.llamada) }
+  }), [])
+
+  // Fragua #456: lo que dice el teléfono del micrófono (cada 2 s) y el aviso fijo (cada minuto).
+  useEffect(() => {
+    if (!activa) return
+    const leer = () => { estado.current.telefono = audioTelefono() }
+    leer()
+    const x = setInterval(leer, 2000)
+    const y = setInterval(() => pintarAviso(), 60_000)
+    return () => { clearInterval(x); clearInterval(y) }
+  }, [activa, pintarAviso])
+
+  return { activa, lectura, envios, enCola, enviadosHoy, grabando, error, empezar, parar, conversacion, preferencia, setPreferencia, ultimo, sesion, cierre, retorno, cerrarRetorno: () => setRetorno(null), conAviso, silenciar,
+    tomado, pausada, pausar, seguir, marcar, llamada, llamar, cortarLlamada, finLlamada, cerrarFinLlamada: () => setFinLlamada(null) }
 }

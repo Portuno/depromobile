@@ -70,18 +70,45 @@ export const traerAnteriores = (c: Credenciales, antes: number, n = 60) => pedir
 export const traerMarca = (c: Credenciales) => pedir<{ marca: string; servidorEn: number }>(c, 'cambio')
 
 /** id: la clave del tramo (el servidor no lo procesa dos veces si el teléfono reintenta). inicio y fin: hora del teléfono. */
-export type MetaVoz = { modo: 'dictado' | 'pasivo' | 'conversacion'; inicio: number; fin: number; caminando: boolean; id?: string; recuperado?: boolean; lat?: number; lon?: number; nota?: boolean; nombre?: string }
+export type MetaVoz = { modo: 'dictado' | 'pasivo' | 'conversacion'; inicio: number; fin: number; caminando: boolean; id?: string; recuperado?: boolean; lat?: number; lon?: number; nota?: boolean; nombre?: string
+  /** Fragua #460: el nivel real del tramo (dBFS). Fragua #457: el turno es de una llamada en vivo (su id). */
+  db?: number; dbMax?: number; piso?: number; llamada?: number }
 export type Hablante = { id: number; etiqueta: string; entidadId: number | null; nombre: string | null; tramos: number }
 export type Turno = { id: number; hablante: Hablante | null; texto: string; inicio: number; fin: number | null; modo: string }
 /** Un tramo de tu voz (WAV): Deprocast lo transcribe y lo descarta. Devuelve el texto y a dónde fue. */
-export async function subirVoz(c: Credenciales, uri: string, m: MetaVoz): Promise<{ texto: string; destino: 'chat' | 'nota' | 'conversacion' | 'nada'; hablante?: Hablante | null }> {
+export async function subirVoz(c: Credenciales, uri: string, m: MetaVoz): Promise<{ texto: string; destino: 'chat' | 'nota' | 'conversacion' | 'nada' | 'ajeno' | 'silencio'; hablante?: Hablante | null; esEl?: boolean | null }> {
   const { File } = await import('expo-file-system')
-  const q = new URLSearchParams({ modo: m.modo, inicio: String(m.inicio), fin: String(m.fin), caminando: m.caminando ? '1' : '0', nombre: m.nombre ?? 'voz.wav', ...(m.nota ? { nota: '1' } : {}), ...(m.id ? { id: m.id } : {}), ...(m.lat != null && m.lon != null ? { lat: String(m.lat), lon: String(m.lon) } : {}) })
+  const q = new URLSearchParams({ modo: m.modo, inicio: String(m.inicio), fin: String(m.fin), caminando: m.caminando ? '1' : '0', nombre: m.nombre ?? 'voz.wav', ...(m.nota ? { nota: '1' } : {}), ...(m.id ? { id: m.id } : {}), ...Object.fromEntries((['db', 'dbMax', 'piso', 'llamada'] as const).filter((k) => m[k] != null && Number.isFinite(m[k])).map((k) => [k, String(m[k])])), ...(m.lat != null && m.lon != null ? { lat: String(m.lat), lon: String(m.lon) } : {}) })
   const r = await conTiempo(`${servidorSeguro(c.servidor)}/api/dispositivo/voz?${q}`, { method: 'POST', headers: { authorization: `Bearer ${c.token}`, 'content-type': m.nombre?.endsWith('.m4a') ? 'audio/mp4' : 'audio/wav' }, body: new File(uri) }, 120_000)
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new ErrorApi(j.error ?? `Deprocast respondió ${r.status}`, r.status)
   return j
 }
+// ─── Fragua #459: su voz (se enseña frase por frase; en la nube queda solo la huella) ───
+export type VozPropia = { sabe: boolean; frases: number; en: number | null; consistencia?: number | null }
+export const traerVozPropia = (c: Credenciales) => pedir<VozPropia>(c, 'voz/propia')
+export async function ensenarFrase(c: Credenciales, uri: string, nueva: boolean): Promise<VozPropia> {
+  const { File } = await import('expo-file-system')
+  const r = await conTiempo(`${servidorSeguro(c.servidor)}/api/dispositivo/voz/propia${nueva ? '?nueva=1' : ''}`, { method: 'POST', headers: { authorization: `Bearer ${c.token}`, 'content-type': 'audio/wav' }, body: new File(uri) }, 60_000)
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new ErrorApi(j.error ?? `Deprocast respondió ${r.status}`, r.status)
+  return j
+}
+export const olvidarVozPropia = (c: Credenciales) => pedir<VozPropia>(c, 'voz/propia?que=olvidar', { method: 'POST', body: '' })
+
+// ─── Fragua #458: la voz de cada agente (asignada en la nube) ───
+export type VozAgente = { telefono: string | null; nube: string | null; velocidad: number; tono: number; idioma: string; citas: boolean }
+export type TarjetaVoz = { clave: string; nombre: string; para: string; input: string; proceso: string; output: string; hoy: string; voz: VozAgente }
+export const traerVoces = (c: Credenciales) => pedir<{ agentes: TarjetaVoz[]; nube: Record<string, string> }>(c, 'voces')
+export const asignarVoz = (c: Credenciales, clave: string, voz: Partial<VozAgente>) => pedir<{ clave: string; voz: VozAgente }>(c, 'voces', { method: 'POST', body: JSON.stringify({ clave, voz }) })
+export const probarVozNube = (c: Credenciales, nube: string, texto: string) => pedir<{ audio: string }>(c, 'voces/probar', { method: 'POST', body: JSON.stringify({ nube, texto }) })
+
+// ─── Fragua #457 y #460: la llamada en vivo y las marcas de la grabadora ───
+export type LlamadaRemota = { id: number; agente: string; inicio: number; fin: number | null; cortes: number; piezaId: number | null; retomada?: boolean; minutos?: number; turnos?: number }
+export const empezarLlamada = (c: Credenciales, agente = 'mastropiero') => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'empezar', agente }) })
+export const terminarLlamada = (c: Credenciales, id: number) => pedir<LlamadaRemota>(c, 'llamada', { method: 'POST', body: JSON.stringify({ que: 'terminar', id }) })
+export const marcarMomento = (c: Credenciales, en: number, nota?: string | null) => pedir<{ id: number; en: number; nota: string | null }>(c, 'marca', { method: 'POST', body: JSON.stringify({ en, nota: nota ?? null }) })
+
 /** Lo último que se dijo (con su hablante) y los hablantes que conoce. */
 export const traerTurnos = (c: Credenciales, desde = 0) => pedir<{ turnos: Turno[]; hablantes: Hablante[] }>(c, `turnos?desde=${desde}`)
 export const buscarPersonas = (c: Credenciales, q: string) => pedir<{ personas: { id: number; nombre: string; tipo: string }[] }>(c, `personas?q=${encodeURIComponent(q)}`)

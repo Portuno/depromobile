@@ -4,6 +4,7 @@
  * - Auto (por defecto): se da cuenta sola de que estás en una charla y graba también a los demás (logica/escucha.ts).
  * - Cada audio queda guardado en el teléfono: ▶ lo vuelve a tocar.
  * - Tocando quién habló le ponés nombre a esa voz («soy yo» o una persona tuya): desde ahí la reconoce.
+ * - La grabadora (Fragua #460 y #456): Pausa, Marcar y Llamar; si algo toma el micrófono, lo dice acá con la hora.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -21,7 +22,9 @@ const BOTON = 200
 
 export function Escucha({ c }: { c: Credenciales }) {
   const t = useTema()
-  const { activa, enCola, grabando, error, empezar, parar, conversacion, preferencia, setPreferencia, ultimo, sesion, retorno, cerrarRetorno, silenciar } = useEscuchaGlobal()
+  const { activa, enCola, grabando, error, empezar, parar, conversacion, preferencia, setPreferencia, ultimo, sesion, retorno, cerrarRetorno, silenciar, tomado, pausada, pausar, seguir, marcar, llamar, llamada, finLlamada, cerrarFinLlamada } = useEscuchaGlobal()
+  const [marcado, setMarcado] = useState(false)
+  useEffect(() => { if (!marcado) return; const x = setTimeout(() => setMarcado(false), 2000); return () => clearTimeout(x) }, [marcado])
   const [, setTic] = useState(0)
   // Grabando, el contador de segundos avanza una vez por segundo.
   useEffect(() => { if (!grabando) return; const x = setInterval(() => setTic((n) => n + 1), 1000); return () => clearInterval(x) }, [grabando])
@@ -39,9 +42,9 @@ export function Escucha({ c }: { c: Credenciales }) {
 
   const color = grabando ? t.mal : activa ? t.acento : t.linea
   const segundos = grabando ? Math.max(0, Math.round((Date.now() - grabando.desde) / 1000)) : 0
-  const titulo = !activa ? 'Apagada' : grabando ? `${segundos} s` : 'Escuchando'
-  const bajada = !activa ? 'Tocá para escuchar' : grabando ? (grabando.conv ? '● Grabando la charla' : '● Grabando tu voz') : conversacion ? 'En una charla' : 'Atenta a tu voz'
-  const cuenta = sesion ? [sesion.dictados && `${sesion.dictados} al chat`, sesion.notas && `${sesion.notas} nota${sesion.notas === 1 ? '' : 's'}`, sesion.charlas && `${sesion.charlas} de charla`, enCola && `${enCola} por subir`].filter(Boolean).join(' · ') : enCola ? `${enCola} por subir` : ''
+  const titulo = !activa ? 'Apagada' : pausada ? 'Pausa' : tomado ? 'Sin sonido' : grabando ? `${segundos} s` : 'Escuchando'
+  const bajada = !activa ? 'Tocá para escuchar' : pausada ? 'No graba' : tomado ? `Micrófono tomado desde las ${hora(tomado.desde)}` : grabando ? (grabando.conv ? '● Grabando la charla' : '● Grabando tu voz') : conversacion ? 'En una charla' : 'Atenta a tu voz'
+  const cuenta = sesion ? [sesion.marcas && `${sesion.marcas} marca${sesion.marcas === 1 ? '' : 's'}`, sesion.dictados && `${sesion.dictados} al chat`, sesion.notas && `${sesion.notas} nota${sesion.notas === 1 ? '' : 's'}`, sesion.charlas && `${sesion.charlas} de charla`, enCola && `${enCola} por subir`].filter(Boolean).join(' · ') : enCola ? `${enCola} por subir` : ''
 
   return (
     <ScrollView style={{ backgroundColor: t.fondo }} contentContainerStyle={s.raiz}>
@@ -54,6 +57,35 @@ export function Escucha({ c }: { c: Credenciales }) {
         <Text style={[LETRA.cuerpo, { color: grabando ? t.mal : activa ? t.acento : t.tenue, fontWeight: '600' }]} numberOfLines={1}>{bajada}</Text>
         {cuenta ? <Text style={[LETRA.chica, { color: t.tenue }]} numberOfLines={1}>{cuenta}</Text> : null}
       </View>
+
+      <View style={s.controles}>
+        {activa ? (
+          <Pressable onPress={pausada ? seguir : pausar} style={[s.control, { borderColor: t.linea }]} accessibilityRole="button">
+            <Text style={[LETRA.cuerpo, { color: t.texto, fontWeight: '600' }]}>{pausada ? '▶ Seguir' : 'Ⅱ Pausa'}</Text>
+          </Pressable>
+        ) : null}
+        {activa ? (
+          <Pressable onPress={async () => { if (await marcar()) setMarcado(true) }} style={[s.control, { borderColor: marcado ? t.acento : t.linea }]} accessibilityRole="button" accessibilityLabel="Marcar este momento">
+            <Text style={[LETRA.cuerpo, { color: marcado ? t.acento : t.texto, fontWeight: '600' }]}>{marcado ? '✓ Marcado' : '📌 Marcar'}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={() => void llamar()} disabled={!!llamada} style={[s.control, { borderColor: t.acento }]} accessibilityRole="button" accessibilityLabel="Llamar a Mastropiero">
+          <Text style={[LETRA.cuerpo, { color: t.acento, fontWeight: '700' }]}>☎ Llamar</Text>
+        </Pressable>
+      </View>
+
+      {tomado ? (
+        <View style={[s.aviso, { borderColor: t.mal }]}>
+          <Text style={[LETRA.cuerpo, { color: t.mal, fontWeight: '700' }]}>Sin sonido desde las {hora(tomado.desde)}</Text>
+          <Text style={[LETRA.chica, { color: t.texto }]}>{tomado.llamada ? 'Hay una llamada con el micrófono: grabá con otro dispositivo.' : 'Algo tomó el micrófono.'} Retomo sola cuando vuelva el sonido.</Text>
+          <Pressable onPress={parar} style={[s.control, { borderColor: t.mal }]} accessibilityRole="button"><Text style={[LETRA.cuerpo, { color: t.mal }]}>Cortar</Text></Pressable>
+        </View>
+      ) : null}
+      {finLlamada ? (
+        <Pressable onPress={cerrarFinLlamada} style={[s.aviso, { borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel="Cerrar el aviso">
+          <Text style={[LETRA.chica, { color: t.texto }]}>☎ {finLlamada}</Text>
+        </Pressable>
+      ) : null}
 
       <View style={[s.segmentos, { borderColor: t.linea }]} accessibilityRole="radiogroup">
         {PREFERENCIAS.map((p) => (
@@ -132,6 +164,8 @@ const s = StyleSheet.create({
   centro: { alignItems: 'center', gap: ESP(2), paddingVertical: ESP(4) },
   boton: { width: BOTON, height: BOTON, minHeight: TOQUE, borderRadius: BOTON, borderWidth: 2, padding: ESP(3), alignItems: 'center', justifyContent: 'center' },
   nucleo: { width: '100%', height: '100%', borderRadius: BOTON, alignItems: 'center', justifyContent: 'center', padding: ESP(4) },
+  controles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: ESP(2) },
+  control: { minHeight: TOQUE, borderWidth: 1, borderRadius: 999, paddingHorizontal: ESP(4), justifyContent: 'center', alignItems: 'center' },
   segmentos: { flexDirection: 'row', alignSelf: 'center', borderWidth: 1, borderRadius: 999, padding: ESP(1), gap: ESP(1) },
   segmento: { minHeight: TOQUE - ESP(2), minWidth: 88, justifyContent: 'center', alignItems: 'center', borderRadius: 999, paddingHorizontal: ESP(4) },
   aviso: { borderWidth: 1, borderRadius: 12, padding: ESP(3), minHeight: TOQUE, justifyContent: 'center' },

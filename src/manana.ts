@@ -118,7 +118,7 @@ export async function atenderRespuesta(r: Notifications.NotificationResponse, c:
     return `Banda marcada: ${estado === 'hecha' ? 'hecha' : estado === 'parcial' ? 'a medias' : 'no'}`
   }
   const ir = r.notification.request.content.data?.ir
-  if (ir === 'animo' || ir === 'sueno' || ir === 'hoy' || ir === 'validar' || ir === 'run' || ir === 'compras' || ir === 'plata') irA(ir)
+  if (ir === 'animo' || ir === 'sueno' || ir === 'hoy' || ir === 'validar' || ir === 'run' || ir === 'compras' || ir === 'plata' || ir === 'escucha') irA(ir)
   return null
 }
 

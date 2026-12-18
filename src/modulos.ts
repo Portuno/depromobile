@@ -2,7 +2,7 @@
  * Los módulos de la app (Mobile 2.0): un solo lugar con su nombre, su ícono y para qué sirve. La barra de abajo muestra
  * cinco; el Menú, todos, agrupados por tema (Mobile 2.13).
  */
-export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones' | 'metricas'
+export type Modulo = 'inicio' | 'hoy' | 'mapa' | 'escucha' | 'menu' | 'validar' | 'actividad' | 'audios' | 'captura' | 'animo' | 'sueno' | 'diario' | 'run' | 'compras' | 'estado' | 'plata' | 'semana' | 'buscar' | 'gente' | 'respirar' | 'gasto' | 'calendario' | 'correo' | 'musica' | 'conexiones' | 'metricas' | 'voces'
 
 export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: string }> = {
   inicio: { nombre: 'Inicio', icono: '◎', para: 'Lo de ahora y lo pendiente' },
@@ -31,6 +31,7 @@ export const MODULOS: Record<Modulo, { nombre: string; icono: string; para: stri
   musica: { nombre: 'Música', icono: '🎵', para: 'Lo que escuchás' },
   conexiones: { nombre: 'Conexiones', icono: '🔌', para: 'Qué anda y qué no' },
   metricas: { nombre: 'Métricas', icono: '📈', para: 'Cuánto usás la app' },
+  voces: { nombre: 'Voces', icono: '🗣', para: 'Tu voz y la de cada agente' },
 }
 
 /** Los fijos de abajo (se pasa de uno a otro deslizando). Al abrir, Inicio. */
@@ -47,7 +48,7 @@ export const GRUPOS: { nombre: string; modulos: Modulo[] }[] = [
   { nombre: 'Plata', modulos: ['plata', 'compras', 'gasto'] },
   { nombre: 'Gente', modulos: ['gente', 'correo'] },
   { nombre: 'Lugar', modulos: ['mapa'] },
-  { nombre: 'Teléfono', modulos: ['escucha', 'audios', 'estado', 'conexiones', 'metricas', 'captura'] },
+  { nombre: 'Teléfono', modulos: ['escucha', 'voces', 'audios', 'estado', 'conexiones', 'metricas', 'captura'] },
 ]
 /** Los del Menú, en orden (todos los de los grupos). */
 export const EN_MENU: Modulo[] = GRUPOS.flatMap((g) => g.modulos)
@@ -84,7 +85,8 @@ export const ACCIONES: Record<Modulo, Accion[]> = {
   gente: [{ nombre: 'A quién le toca' }, { nombre: 'Llamadas y mensajes' }],
   correo: [{ nombre: 'Lo importante' }, { nombre: 'Proponer respuesta' }, { nombre: 'Borrador en Gmail' }, { nombre: 'Listo' }],
   mapa: [{ nombre: 'Recorrido' }, { nombre: 'Paradas' }, { nombre: 'Marcar lugar' }],
-  escucha: [{ nombre: 'Prender o apagar' }, { nombre: 'Tus charlas' }],
+  escucha: [{ nombre: 'Prender o apagar' }, { nombre: 'Pausa y marcar' }, { nombre: 'Llamar', icono: '☎' }, { nombre: 'Tus charlas' }],
+  voces: [{ nombre: 'Enseñar tu voz' }, { nombre: 'La voz de cada agente' }, { nombre: 'Probar' }],
   audios: [{ nombre: 'Escuchar' }, { nombre: 'Compartir' }],
   estado: [{ nombre: 'Qué llega y cuándo' }],
   conexiones: [{ nombre: 'Qué falla' }, { nombre: 'Reconectar' }],

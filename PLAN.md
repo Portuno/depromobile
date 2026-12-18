@@ -99,6 +99,19 @@
   dirección, atrás/adelante, recargar y «Abrir afuera»; el login de Google, pagos, las apps de Google y las descargas
   salen solos; sin red dice que no cargó con Reintentar.
 
+### 11. Grabadora, voces y llamada (2.23 OTA, APK 1.10.0) · hecho
+- **Micrófono tomado (#456):** si una llamada le toma el micrófono (ceros un minuto, o el teléfono dice que lo
+  silenció: APK 1.10), avisa en el momento sin sonido, no graba horas de nada y retoma sola cuando vuelve el sonido; el
+  cierre dice cuánto quedó sin sonido y cuánto de cada hora se rescató.
+- **Grabadora (#460):** cada tramo con su nivel real; Pausa (suelta el micrófono) y Marcar (al Diario); el aviso fijo
+  dice si de verdad graba y hace cuánto.
+- **Tu voz (#459):** se enseña con cinco frases (queda la huella, no el audio); lo que no es tuyo no entra como pieza
+  tuya ni va solo al chat; «no crea cuentas ni perfiles de otras personas».
+- **Voces (#458):** cada agente con su voz (teléfono y nube), velocidad, tono y citas; se prueba antes y queda en la
+  nube; la llamada y lo que se lee en voz alta la usan.
+- **Llamada (#457):** ☎ en la Escucha; sin botón entre turnos (1,6 s de silencio cierra el turno), si le hablás encima
+  se calla, «silencio» lo para; queda en el Diario y como pieza tuya; sigue con la pantalla apagada.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.

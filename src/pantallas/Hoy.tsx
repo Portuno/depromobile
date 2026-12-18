@@ -69,7 +69,9 @@ export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Cred
   // Lo que ya estaba al abrir no se lee: solo lo que llega de acá en más.
   const leidos = useRef<Set<string> | null>(null)
   const vozRef = useRef(false)
-  useEffect(() => { vozRef.current = enVoz && escucha.activa; if (!vozRef.current) callar() }, [enVoz, escucha.activa])
+  // En una llamada (Fragua #457) la respuesta la dice la llamada, con la voz del agente: acá ni se repite ni se calla.
+  const enLlamada = !!escucha.llamada
+  useEffect(() => { vozRef.current = enVoz && escucha.activa && !enLlamada; if (!vozRef.current && !enLlamada) callar() }, [enVoz, escucha.activa, enLlamada])
   const escuchaRef = useRef(escucha.silenciar)
   useEffect(() => { escuchaRef.current = escucha.silenciar }, [escucha.silenciar])
   const [mensajes, setMensajes] = useState<MensajeLocal[] | null>(null)

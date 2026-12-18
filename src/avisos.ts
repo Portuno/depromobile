@@ -23,9 +23,34 @@ async function configurar() {
   if (configurado) return
   configurado = true
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    // El aviso fijo de la grabadora (Fragua #460) no salta ni suena; su alerta salta, sin sonido.
+    handleNotification: async (n) => {
+      const g = n.request.content.data?.grabadora
+      return { shouldShowBanner: !g || g === 'alerta', shouldShowList: true, shouldPlaySound: !g, shouldSetBadge: false }
+    },
   })
-  if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(CANAL, { name: 'Deprocast', importance: Notifications.AndroidImportance.HIGH }).catch(() => {})
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CANAL, { name: 'Deprocast', importance: Notifications.AndroidImportance.HIGH }).catch(() => {})
+    await Notifications.setNotificationChannelAsync(CANAL_GRABADORA, { name: 'Grabadora', importance: Notifications.AndroidImportance.LOW, sound: null, enableVibrate: false, vibrationPattern: [0] }).catch(() => {})
+    await Notifications.setNotificationChannelAsync(CANAL_ALERTA, { name: 'Grabadora: micrófono tomado', importance: Notifications.AndroidImportance.HIGH, sound: null, enableVibrate: false, vibrationPattern: [0] }).catch(() => {})
+  }
+}
+const CANAL_GRABADORA = 'grabadora'
+const CANAL_ALERTA = 'grabadora-alerta'
+
+/**
+ * La grabadora en la barra (Fragua #460 y #456): un aviso fijo que dice si de verdad graba y hace cuánto. Se actualiza
+ * cada minuto. alerta: además, uno que salta (sin sonido ni vibración), cuando el micrófono queda tomado.
+ */
+export async function avisoGrabadora(titulo: string, cuerpo: string, o: { alerta?: { titulo: string; cuerpo: string } } = {}) {
+  if (!(await puedeAvisar())) return
+  await configurar()
+  const and = Platform.OS === 'android'
+  await Notifications.scheduleNotificationAsync({ identifier: 'grabadora', content: { title: titulo, body: cuerpo, data: { ir: 'escucha', grabadora: 'fijo' }, sticky: true, autoDismiss: false }, trigger: and ? { channelId: CANAL_GRABADORA } : null }).catch(() => {})
+  if (o.alerta) await Notifications.scheduleNotificationAsync({ identifier: 'grabadora-alerta', content: { title: o.alerta.titulo, body: o.alerta.cuerpo, data: { ir: 'escucha', grabadora: 'alerta' } }, trigger: and ? { channelId: CANAL_ALERTA } : null }).catch(() => {})
+}
+export async function quitarAvisoGrabadora() {
+  for (const id of ['grabadora', 'grabadora-alerta']) await Notifications.dismissNotificationAsync(id).catch(() => {})
 }
 
 /** ¿Puede avisar? (el ajuste y el permiso). pedir: lo pide si falta (solo con la app abierta). */
