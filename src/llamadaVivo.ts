@@ -9,15 +9,18 @@
  * - si Gemini avisa que corta (goAway) o se cae la conexión, reconecta con el mismo hilo (sessionResumption) y un token
  *   nuevo, sin cortar el micrófono;
  * - si Gemini no confirma la sesión en ESPERA_MS, se reintenta (y a los 5 intentos se dice por qué): nunca queda colgada
- *   en «Conectando».
+ *   en «Conectando»;
+ * - el timbre (Fragua #477): si eligió una voz robótica, cada pedazo de la voz del agente pasa por el mismo efecto que
+ *   usa la nube (logica/timbres.ts, copiado del servidor) antes de sonar.
  */
 import { llamadaNativa } from '../modules/llamada-vivo'
 import { sumarTurno, textoDeFrame, type TurnoVivo } from './logica/llamada'
+import { crearProcesador, pcmABase64, pcmDeBase64 } from './logica/timbres'
 export type { TurnoVivo }
 
 const ESPERA_MS = 12_000
 
-export type ConfigVivo = { url: string; token: string; modelo: string; voz: string; idioma: string; silencioMs: number; instrucciones: string }
+export type ConfigVivo = { url: string; token: string; modelo: string; voz: string; idioma: string; silencioMs: number; instrucciones: string; timbre?: string; intensidad?: number }
 export type EstadoVivo = 'conectando' | 'escuchando' | 'hablando' | 'reconectando'
 export type Uso = { entrada: number; salida: number; modelo: string; ms: number }
 
@@ -46,6 +49,11 @@ export function abrirLlamadaVivo(o: Opciones) {
   const turnos: TurnoVivo[] = []
   const uso = { entrada: 0, salida: 0 }
   const subs: { remove(): void }[] = []
+  const timbre = crearProcesador(c.timbre ?? 'natural', 24000, c.intensidad ?? 1)
+  const sonar = (b64: string) => {
+    if (timbre.neutro) return n!.reproducir(b64)
+    try { const y = timbre.procesar(pcmDeBase64(b64)); if (y.length) n!.reproducir(pcmABase64(y)) } catch { n!.reproducir(b64) }
+  }
 
   const setup = () => ({
     setup: {
@@ -86,8 +94,10 @@ export function abrirLlamadaVivo(o: Opciones) {
     }
     const sc = m.serverContent
     if (sc) {
-      for (const p of sc.modelTurn?.parts ?? []) if (p.inlineData?.data) n!.reproducir(p.inlineData.data)
-      if (sc.interrupted) { n!.vaciar(); estado('escuchando') }
+      for (const p of sc.modelTurn?.parts ?? []) if (p.inlineData?.data) sonar(p.inlineData.data)
+      if (sc.interrupted) { n!.vaciar(); timbre.vaciar(); estado('escuchando') }
+      // Lo que quedó adentro del efecto (unos milisegundos) sale al terminar su turno.
+      if (sc.turnComplete && !timbre.neutro) { const y = timbre.terminar(); if (y.length) n!.reproducir(pcmABase64(y)); timbre.vaciar() }
       if (sc.inputTranscription?.text) o.alTexto({ dijo: sumarTurno(turnos, 'el', sc.inputTranscription.text, Date.now()).texto.trim() })
       if (sc.outputTranscription?.text) o.alTexto({ contesto: sumarTurno(turnos, 'agente', sc.outputTranscription.text, Date.now()).texto.trim() })
     }
@@ -136,7 +146,7 @@ export function abrirLlamadaVivo(o: Opciones) {
 
   return {
     /** Corta al agente en seco (además del barge-in solo). */
-    callar() { n.vaciar() },
+    callar() { n.vaciar(); timbre.vaciar() },
     /** Silencia el micrófono sin cortar. */
     callarMic(si: boolean) { n.callarMic(si) },
     /** Corta: devuelve lo transcripto (los dos lados) y lo gastado. */

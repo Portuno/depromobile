@@ -29,3 +29,8 @@ test('Mobile 2.2 · el contrato es la copia exacta del servidor', { skip: !servi
   const a = fs.readFileSync(path.join(servidor!, 'src/contrato-dispositivo.ts'), 'utf8').replaceAll('\r\n', '\n')
   assert.equal(fs.readFileSync('src/contrato.ts', 'utf8').replaceAll('\r\n', '\n'), a, 'corré npm run traer-contrato')
 })
+
+test('Fragua #477 · los timbres de las voces son la copia exacta del servidor (suenan igual en la llamada y en los audios)', { skip: !servidor && 'sin el repo del servidor al lado' }, () => {
+  const a = fs.readFileSync(path.join(servidor!, 'src/timbres.ts'), 'utf8').replaceAll('\r\n', '\n')
+  assert.equal(fs.readFileSync('src/logica/timbres.ts', 'utf8').replaceAll('\r\n', '\n'), a, 'corré npm run traer-conciencia')
+})

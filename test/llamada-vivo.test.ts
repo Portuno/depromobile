@@ -30,3 +30,14 @@ test('#457 en tiempo real: los mensajes binarios de Gemini se leen (si no, la ll
   assert.equal(textoDeFrame({}), null)
   assert.ok(JSON.parse(textoDeFrame(bytes.buffer)).setupComplete)
 })
+
+test('#477 la voz del agente pasa por el timbre pedazo a pedazo (como llega de Gemini, en base64)', async () => {
+  const T = await import('../src/logica/timbres.ts')
+  const pcm = Int16Array.from({ length: 24000 }, (_, i) => Math.round(Math.sin(i / 8) * 8000))
+  const p = T.crearProcesador('automata', 24000, 1)
+  let salio = 0
+  for (let i = 0; i < pcm.length; i += 2400) salio += T.pcmDeBase64(T.pcmABase64(p.procesar(pcm.subarray(i, i + 2400)))).length
+  salio += p.terminar().length
+  assert.ok(salio >= pcm.length, `salió ${salio}`)
+  assert.equal(T.crearProcesador('natural', 24000).neutro, true)
+})
