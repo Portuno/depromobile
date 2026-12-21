@@ -7,11 +7,15 @@
  *   «interrupted» y se vacía lo que quedaba por sonar;
  * - los dos lados quedan transcriptos (turnos) y lo gastado (uso), para la pieza y el registro al cortar;
  * - si Gemini avisa que corta (goAway) o se cae la conexión, reconecta con el mismo hilo (sessionResumption) y un token
- *   nuevo, sin cortar el micrófono.
+ *   nuevo, sin cortar el micrófono;
+ * - si Gemini no confirma la sesión en ESPERA_MS, se reintenta (y a los 5 intentos se dice por qué): nunca queda colgada
+ *   en «Conectando».
  */
 import { llamadaNativa } from '../modules/llamada-vivo'
-import { sumarTurno, type TurnoVivo } from './logica/llamada'
+import { sumarTurno, textoDeFrame, type TurnoVivo } from './logica/llamada'
 export type { TurnoVivo }
+
+const ESPERA_MS = 12_000
 
 export type ConfigVivo = { url: string; token: string; modelo: string; voz: string; idioma: string; silencioMs: number; instrucciones: string }
 export type EstadoVivo = 'conectando' | 'escuchando' | 'hablando' | 'reconectando'
@@ -38,6 +42,7 @@ export function abrirLlamadaVivo(o: Opciones) {
   let cerrando = false
   let intentos = 0
   let hablando = false
+  let espera: ReturnType<typeof setTimeout> | null = null
   const turnos: TurnoVivo[] = []
   const uso = { entrada: 0, salida: 0 }
   const subs: { remove(): void }[] = []
@@ -73,6 +78,7 @@ export function abrirLlamadaVivo(o: Opciones) {
 
   function alMensaje(m: any) {
     if (m.setupComplete) {
+      if (espera) { clearTimeout(espera); espera = null }
       listo = true
       intentos = 0
       void prenderMic().then(() => estado(hablando ? 'hablando' : 'escuchando')).catch((e) => o.alError(`No pude abrir el micrófono: ${e instanceof Error ? e.message : String(e)}`))
@@ -94,13 +100,19 @@ export function abrirLlamadaVivo(o: Opciones) {
   function conectar() {
     listo = false
     const s = new WebSocket(`${c.url}?access_token=${encodeURIComponent(token)}`)
+    s.binaryType = 'arraybuffer' // Gemini manda JSON en frames binarios: textoDeFrame los lee
     ws = s
+    if (espera) clearTimeout(espera)
+    espera = setTimeout(() => { espera = null; if (!cerrando && ws === s && !listo) reconectar('Gemini no contestó') }, ESPERA_MS)
     s.onopen = () => s.send(JSON.stringify(setup()))
     s.onmessage = (ev) => {
-      try { alMensaje(JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data))) } catch { /* un mensaje raro no corta la llamada */ }
+      const texto = textoDeFrame(ev.data)
+      if (texto == null) return
+      try { alMensaje(JSON.parse(texto)) } catch { /* un mensaje raro no corta la llamada */ }
     }
     s.onclose = (e) => {
       if (cerrando || ws !== s) return
+      if (espera) { clearTimeout(espera); espera = null }
       // 1007: algo del setup no le gustó (la voz o el idioma): reintentar no sirve.
       if (e.code === 1007) { o.alError(`Gemini no aceptó la llamada: ${e.reason || 'voz o idioma no válidos'}`); return }
       reconectar(e.reason || `se cortó (${e.code})`)
@@ -130,6 +142,7 @@ export function abrirLlamadaVivo(o: Opciones) {
     /** Corta: devuelve lo transcripto (los dos lados) y lo gastado. */
     async terminar(): Promise<{ turnos: TurnoVivo[]; uso: Uso }> {
       cerrando = true
+      if (espera) { clearTimeout(espera); espera = null }
       try { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) } catch { /* ya cerrado */ }
       try { ws?.close() } catch { /* ya cerrado */ }
       ws = null

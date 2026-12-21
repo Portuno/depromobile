@@ -19,3 +19,14 @@ test('#457 en tiempo real: la transcripción por pedazos se junta por lado, en o
   ])
   assert.equal(ultimo, ts[2])
 })
+
+test('#457 en tiempo real: los mensajes binarios de Gemini se leen (si no, la llamada queda en «Conectando»)', async () => {
+  const { textoDeFrame } = await deLaApp('llamada')
+  const json = JSON.stringify({ setupComplete: {}, serverContent: { outputTranscription: { text: '¿Qué tal? Año 🎺' } } })
+  const bytes = new TextEncoder().encode(json)
+  assert.equal(textoDeFrame(bytes.buffer), json)
+  assert.equal(textoDeFrame(bytes), json)
+  assert.equal(textoDeFrame(json), json)
+  assert.equal(textoDeFrame({}), null)
+  assert.ok(JSON.parse(textoDeFrame(bytes.buffer)).setupComplete)
+})

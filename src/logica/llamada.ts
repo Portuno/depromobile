@@ -45,3 +45,28 @@ export function sumarTurno(turnos: TurnoVivo[], quien: 'el' | 'agente', texto: s
   turnos.push(nuevo)
   return nuevo
 }
+
+/**
+ * El texto de un mensaje de Gemini Live. Gemini los manda como frames binarios (JSON en UTF-8), y React Native los
+ * entrega como ArrayBuffer (o Blob, si no se pide otra cosa): leídos con String() eran «[object ArrayBuffer]», no se
+ * entendía ninguno, nunca llegaba «setupComplete» y la llamada se quedaba en «Conectando».
+ */
+export function textoDeFrame(data: unknown): string | null {
+  if (typeof data === 'string') return data
+  const b = data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null
+  return b ? utf8(b) : null
+}
+
+function utf8(b: Uint8Array): string {
+  let s = ''
+  for (let i = 0; i < b.length;) {
+    const x = b[i++]
+    let c: number
+    if (x < 0x80) c = x
+    else if (x >= 0xf0) c = ((x & 0x07) << 18) | ((b[i++] & 0x3f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f)
+    else if (x >= 0xe0) c = ((x & 0x0f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f)
+    else c = ((x & 0x1f) << 6) | (b[i++] & 0x3f)
+    s += String.fromCodePoint(c)
+  }
+  return s
+}
