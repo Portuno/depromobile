@@ -14,7 +14,7 @@
  *   usa la nube (logica/timbres.ts, copiado del servidor) antes de sonar.
  */
 import { llamadaNativa } from '../modules/llamada-vivo'
-import { sumarTurno, textoDeFrame, type TurnoVivo } from './logica/llamada'
+import { nivelMic, sumarTurno, textoDeFrame, type TurnoVivo } from './logica/llamada'
 import { crearProcesador, pcmABase64, pcmDeBase64 } from './logica/timbres'
 export type { TurnoVivo }
 
@@ -30,6 +30,8 @@ type Opciones = {
   alEstado: (e: EstadoVivo) => void
   alTexto: (t: { dijo?: string; contesto?: string }) => void
   alError: (m: string) => void
+  /** Fragua #476: el nivel del micrófono (0 a 5), solo cuando cambia. */
+  alNivel?: (n: number) => void
 }
 
 export function abrirLlamadaVivo(o: Opciones) {
@@ -73,7 +75,10 @@ export function abrirLlamadaVivo(o: Opciones) {
   async function prenderMic() {
     if (micPrendido) return
     micPrendido = true
+    let nivel = -1
     subs.push(n!.addListener('audio', (e) => {
+      const x = nivelMic(e.db)
+      if (x !== nivel) { nivel = x; o.alNivel?.(x) }
       if (!listo || ws?.readyState !== WebSocket.OPEN) return // reconectando: ese pedazo se pierde (100 ms)
       ws.send(JSON.stringify({ realtimeInput: { audio: { data: e.data, mimeType: 'audio/pcm;rate=16000' } } }))
     }))

@@ -2,6 +2,7 @@
  * La llamada en vivo (Fragua #457): pantalla entera mientras dura, sin botón entre turnos. Dice en una palabra en qué
  * está (Escuchando, Pensando, Hablando), lo último que dijiste y lo que contestó. «Callar» corta al agente (también se
  * corta solo si le hablás encima), «Cortar» termina. Atrás la achica a una tira arriba de la barra; la llamada sigue.
+ * Abajo del estado, cinco barritas con el nivel del micrófono (Fragua #476): se ve que te está tomando.
  */
 import { useEffect, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -34,6 +35,11 @@ export function Llamada() {
           <Text style={[LETRA.chica, { color: t.tenue, letterSpacing: 1 }]}>LLAMADA</Text>
           <Text style={[LETRA.grande, { color: t.texto, fontWeight: '700' }]}>Mastropiero</Text>
           <Text style={[LETRA.titulo, { color: l.estado === 'hablando' ? t.acento : t.tenue }]}>{ESTADO[l.estado]} · {tiempo}</Text>
+          {l.vivo && l.estado !== 'conectando' ? (
+            <View style={s.mic} accessibilityLabel={`Micrófono: nivel ${l.nivel ?? 0} de 5`}>
+              {[1, 2, 3, 4, 5].map((i) => <View key={i} style={[s.barra, { height: 6 + i * 4, backgroundColor: (l.nivel ?? 0) >= i ? t.acento : t.linea }]} />)}
+            </View>
+          ) : null}
         </View>
         <View style={s.medio}>
           {l.dijo ? <Text style={[LETRA.cuerpo, { color: t.tenue }]} numberOfLines={3}>Vos: {l.dijo}</Text> : null}
@@ -60,4 +66,6 @@ const s = StyleSheet.create({
   abajo: { flexDirection: 'row', gap: ESP(4), paddingBottom: ESP(6) },
   boton: { flex: 1, minHeight: TOQUE + ESP(4), borderWidth: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   tira: { minHeight: TOQUE, alignItems: 'center', justifyContent: 'center' },
+  mic: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 28 },
+  barra: { width: 6, borderRadius: 3 },
 })

@@ -41,3 +41,13 @@ test('#477 la voz del agente pasa por el timbre pedazo a pedazo (como llega de G
   assert.ok(salio >= pcm.length, `salió ${salio}`)
   assert.equal(T.crearProcesador('natural', 24000).neutro, true)
 })
+
+test('#476 el nivel del micrófono en la llamada: de 0 (sala en silencio) a 5 (voz cerca)', async () => {
+  const { nivelMic } = await deLaApp('llamada')
+  assert.equal(nivelMic(-160), 0)
+  assert.equal(nivelMic(-60), 0)
+  assert.equal(nivelMic(-38), 2)
+  assert.equal(nivelMic(-15), 5)
+  assert.equal(nivelMic(0), 5)
+  assert.equal(nivelMic(NaN), 0)
+})

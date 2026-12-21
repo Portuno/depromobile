@@ -35,6 +35,12 @@ export const respuestasNuevas = (ms: Mensaje[], despuesDe: number) => ms.filter(
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 export const duracion = (desde: number, ahora: number) => mmss(ahora - desde)
 
+/**
+ * El nivel del micrófono en la llamada (Fragua #476), de 0 a 5: que se vea que te está tomando. -60 dB o menos es 0
+ * (silencio de la sala); -15 dB o más, 5 (voz fuerte, cerca).
+ */
+export const nivelMic = (db: number) => (!Number.isFinite(db) ? 0 : Math.max(0, Math.min(5, Math.round(((db + 60) / 45) * 5))))
+
 /** Un turno de la llamada en tiempo real (la transcripción de cada lado, que llega por pedazos). */
 export type TurnoVivo = { quien: 'el' | 'agente'; texto: string; en: number }
 /** Suma un pedazo de transcripción: se pega al último turno si es del mismo lado; si no, abre uno nuevo. */

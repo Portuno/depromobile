@@ -73,7 +73,7 @@ type Tramo = { id: string; uri: string; inicio: number; ultimaVoz: number; dicta
  * La llamada en curso (Fragua #457): pensando = se mandó su turno y espera la respuesta; hablando = el agente habla.
  * vivo: en tiempo real con Gemini Live (APK 1.11); si no, por turnos.
  */
-export type EnLlamada = { id: number; desde: number; estado: 'conectando' | 'escuchando' | 'pensando' | 'hablando' | 'reconectando'; dijo: string | null; contesto: string | null; vivo: boolean }
+export type EnLlamada = { id: number; desde: number; estado: 'conectando' | 'escuchando' | 'pensando' | 'hablando' | 'reconectando'; dijo: string | null; contesto: string | null; vivo: boolean; nivel?: number }
 const CLAVE_PREF = 'escucha_preferencia'
 
 export function useEscucha(c: Credenciales | null) {
@@ -468,6 +468,7 @@ export function useEscucha(c: Credenciales | null) {
       tokenNuevo: () => tokenLlamada(c),
       alEstado: (estadoNuevo) => cambiar({ estado: estadoNuevo }),
       alTexto: (t) => cambiar(t),
+      alNivel: (nivel) => cambiar({ nivel }),
       alError: (m) => { setFinLlamada(m); void cortarRef.current() },
     })
     return true
