@@ -8,7 +8,8 @@ import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File, Paths } from 'expo-file-system'
 import { archivosEnCola, encolarArchivo, fallaArchivo, sacarArchivo } from './almacen'
-import { ErrorApi, subirArchivo, type Credenciales } from './api'
+import { shareAsync } from 'expo-sharing'
+import { cabeceraDe, ErrorApi, subirArchivo, urlAdjunto, type Credenciales } from './api'
 import { alSincronizar, sincronizar } from './sincronizar'
 import { claveNueva } from './logica/sincro'
 import { nombreYTipo, queHacer } from './logica/archivos'
@@ -111,4 +112,13 @@ export function registrarArchivos() {
   if (registrado) return
   registrado = true
   alSincronizar(subirArchivos)
+}
+
+/** Baja un adjunto a la caché (con el token) y lo ofrece para abrir con otra app (un PDF, una presentación…). */
+export async function abrirAdjunto(c: Credenciales, archivo: string, nombre: string) {
+  const limpio = (nombre || archivo).replace(/[^\w.\- ]+/g, '_').slice(-80) || 'adjunto'
+  const ext = /\.[a-z0-9]+$/i.exec(archivo)?.[0] ?? ''
+  const destino = new File(Paths.cache, /\.[a-z0-9]+$/i.test(limpio) ? limpio : limpio + ext)
+  const f = await File.downloadFileAsync(urlAdjunto(c, archivo), destino, { headers: cabeceraDe(c), idempotent: true })
+  await shareAsync(f.uri, { dialogTitle: nombre })
 }

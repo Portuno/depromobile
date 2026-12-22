@@ -28,12 +28,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio'
 import { Alert, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native'
-import { File, Paths } from 'expo-file-system'
-import { shareAsync } from 'expo-sharing'
 import { useAltoTeclado } from '../teclado'
 import { cabeceraDe, traerAnteriores, urlAdjunto, type Credenciales } from '../api'
 import { archivosEnCola, encolar, encolarVoz, estadoSincro, leerChat, type ArchivoEnCola, type EstadoSincro, type MensajeLocal } from '../almacen'
-import { elegirArchivos, type Origen } from '../archivos'
+import { abrirAdjunto, elegirArchivos, type Origen } from '../archivos'
 import { AccionRapida, pedirInforme } from '../acciones'
 import { iconoArchivo, partesDe } from '../logica/adjuntos'
 import { PEDIDOS } from '../logica/markdown'
@@ -50,15 +48,6 @@ import { faltan } from '../logica/run'
 import type { RunTelefono } from '../api'
 
 const hora = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
-
-/** Baja un adjunto a la caché (con el token) y lo ofrece para abrir con otra app. */
-async function abrirAdjunto(c: Credenciales, archivo: string, nombre: string) {
-  const limpio = (nombre || archivo).replace(/[^\w.\- ]+/g, '_').slice(-80) || 'adjunto'
-  const ext = /\.[a-z0-9]+$/i.exec(archivo)?.[0] ?? ''
-  const destino = new File(Paths.cache, /\.[a-z0-9]+$/i.test(limpio) ? limpio : limpio + ext)
-  const f = await File.downloadFileAsync(urlAdjunto(c, archivo), destino, { headers: cabeceraDe(c), idempotent: true })
-  await shareAsync(f.uri, { dialogTitle: nombre })
-}
 
 export function Hoy({ c, irA, dictar = 0, bandeja: abrirBandeja = 0 }: { c: Credenciales; irA: (m: Modulo) => void; dictar?: number; bandeja?: number }) {
   const t = useTema()

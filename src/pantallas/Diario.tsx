@@ -9,9 +9,10 @@
  * se ve abajo y se devuelve. Lo sacado no vuelve con la próxima sincronización.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { cabeceraDe, devolverAlDiario, quitarDelDiario, traerDiario, traerOcultosDiario, urlAdjunto, type ComoQuitar, type Credenciales, type DiarioDia, type MomentoDiario, type OcultoDiario } from '../api'
 import { fijarAjuste, leerAjuste } from '../almacen'
+import { abrirAdjunto } from '../archivos'
 import type { Modulo } from '../modulos'
 import { AREA_EXTRA, ESP, LETRA, TOQUE, useTema } from '../tema'
 
@@ -135,6 +136,11 @@ export function Diario({ c, irA, avisar = () => {} }: { c: Credenciales; irA: (m
             <Text style={[LETRA.cuerpo, { color: m.tipo === 'parada' || m.tipo === 'trayecto' ? t.acento : t.texto, fontWeight: '600' }]}>{m.titulo}</Text>
             {m.sub ? <Text style={[LETRA.chica, { color: t.tenue }]} numberOfLines={4}>{m.sub}</Text> : null}
             {m.foto ? <Image source={{ uri: urlAdjunto(c, m.foto.replace(/^\/adjuntos\//, ''), 480), headers: cabeceraDe(c) }} style={[s.foto, { backgroundColor: t.linea }]} resizeMode="cover" /> : null}
+            {m.archivo ? (
+              <Pressable onPress={() => void abrirAdjunto(c, m.archivo!.url.replace(/^\/adjuntos\//, ''), m.archivo!.nombre).catch((e) => Alert.alert('No pude abrirlo', e instanceof Error ? e.message : String(e)))} hitSlop={AREA_EXTRA} style={[s.pdf, { borderColor: t.linea }]} accessibilityRole="button" accessibilityLabel={`Abrir ${m.archivo.nombre}`}>
+                <Text style={[LETRA.chica, { color: t.acento, fontWeight: '700' }]}>PDF</Text>
+              </Pressable>
+            ) : null}
           </View>
           {m.clave ? (
             <Pressable onPress={() => setHoja(m)} hitSlop={AREA_EXTRA} style={s.mas} accessibilityRole="button" accessibilityLabel={`Sacar «${m.titulo}» del diario`}>
@@ -247,6 +253,7 @@ const s = StyleSheet.create({
   momento: { minHeight: TOQUE, flexDirection: 'row', gap: ESP(2), borderBottomWidth: 1, paddingVertical: ESP(2) },
   hm: { width: ESP(11), paddingTop: ESP(1), fontVariant: ['tabular-nums'] },
   foto: { width: '100%', height: 180, borderRadius: 12, marginTop: ESP(2) },
+  pdf: { alignSelf: 'flex-start', marginTop: ESP(2), paddingHorizontal: ESP(3), paddingVertical: ESP(1), borderWidth: 1, borderRadius: 8 },
   vacio: { textAlign: 'center', padding: ESP(6) },
   mas: { minWidth: ESP(8), alignItems: 'center', justifyContent: 'center', paddingHorizontal: ESP(1) },
   renglon: { minHeight: TOQUE, justifyContent: 'center' },

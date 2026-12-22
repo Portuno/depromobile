@@ -227,6 +227,8 @@ export const subirCarga = (c: Credenciales, muestras: { en: number; cargando: bo
 // ─── Mobile 2.2: el Diario del día ──────────────────────────────────────
 export type MomentoDiario = {
   en: number; hasta?: number | null; tipo: string; icono: string; titulo: string; sub: string | null; lat?: number | null; lon?: number | null; foto?: string | null
+  /** Un archivo para abrir: el informe en PDF de una llamada. */
+  archivo?: { url: string; nombre: string } | null
   /** Mobile 2.21 (Fragua #375): para sacarlo del Diario; qué borra además (null: solo se oculta); los turnos de una charla. */
   clave?: string; borra?: string | null; partes?: { clave: string; en: number; texto: string; quien: string | null }[]
 }
