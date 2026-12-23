@@ -1,21 +1,26 @@
 /**
  * Compartir → Deprocast (Mobile 1.3; Fragua #301). Desde cualquier app (una foto, un link de YouTube o Instagram, un
  * texto de WhatsApp, una nota de voz reenviada, un PDF), «Compartir» y elegir Deprocast: lo compartido sale SOLO, apenas
- * llega (sin tocar nada: un archivo compartido apurado no se pierde). Los textos y links van como mensaje a Mastropiero;
- * fotos, videos, audios y documentos, a la cola de archivos (sin red, esperan en el teléfono y salen solos).
+ * llega (sin tocar nada: un archivo compartido apurado no se pierde). Los textos y links quedan en el corpus (y se
+ * procesan) y después van a la charla; fotos, videos, audios y documentos, a la cola de archivos (sin red, esperan en el teléfono y salen solos).
  * La pantalla queda para confirmar que salió y, si querés, agregarle una nota después (va a Hoy como mensaje).
+ * Si no tocás nada, a los segundos vuelve sola a la app desde la que compartiste; tocar la nota la deja abierta.
  * Lo mismo compartido dos veces en 10 minutos (la app se cerró y volvió a abrir con lo mismo) no se manda de nuevo.
  */
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { Credenciales } from '../api'
 import { encolar, fijarAjuste, leerAjuste } from '../almacen'
 import { encolarCompartidos } from '../archivos'
 import { sincronizar } from '../sincronizar'
+import { destinoUsado } from '../../modules/compartir-directo'
 import { armarCompartido, claveCompartido, type Compartido } from '../logica/archivos'
 import { ESP, LETRA, TOQUE, useTema } from '../tema'
 import { useAltoTeclado } from '../teclado'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+/** Cuánto se ve «✓ Mandado» antes de volver a la app desde la que compartiste. */
+const VOLVER_MS = 2500
 
 const ICONO: Record<string, string> = { text: '💬', url: '🔗', image: '🖼', video: '🎬', audio: '🎧', file: '📄' }
 
@@ -25,6 +30,8 @@ export function Compartir({ c, items, resolviendo, listo }: { c: Credenciales; i
   const [estado, setEstado] = useState<'preparando' | 'mandando' | 'mandado' | 'error'>('preparando')
   const [resumen, setResumen] = useState('')
   const hecho = useRef(false)
+  // Tocar la pantalla (para la nota) frena la vuelta sola.
+  const [quedarse, setQuedarse] = useState(false)
   // El teclado no tapa la nota (Fragua #313): la pantalla le deja su lugar abajo, como en Hoy.
   const teclado = useAltoTeclado()
   const bordes = useSafeAreaInsets()
@@ -42,10 +49,11 @@ export function Compartir({ c, items, resolviendo, listo }: { c: Credenciales; i
         const [en, ...resto] = ((await leerAjuste('compartido_ultimo')) ?? '').split('|')
         if (resto.join('|') === clave && Date.now() - Number(en) < 10 * 60_000) { setResumen('Esto ya lo habías mandado recién.'); setEstado('mandado'); return }
         const a = armarCompartido(items, null)
-        if (a.mensaje) await encolar(a.mensaje)
+        if (a.mensaje) await encolar(a.mensaje, { compartido: true })
         const n = a.archivos.length ? await encolarCompartidos(c, a.archivos, null) : 0
         await fijarAjuste('compartido_ultimo', `${Date.now()}|${clave}`)
         void sincronizar(c)
+        destinoUsado()
         const partes = [a.mensaje ? 'el mensaje' : null, n ? `${n} archivo${n === 1 ? '' : 's'}` : null].filter(Boolean)
         setResumen(partes.length ? `Mandé ${partes.join(' y ')}${n ? ' (sale con red; lo que resulte aparece en Hoy)' : ''}.` : 'No había nada para mandar.')
         setEstado('mandado')
@@ -56,6 +64,15 @@ export function Compartir({ c, items, resolviendo, listo }: { c: Credenciales; i
     })()
   }, [items, resolviendo, hayArchivos, c])
 
+  // Compartir y seguir en lo tuyo: vuelve sola a la app de la que venías (lo que falte subir ya está en la cola).
+  const listoRef = useRef(listo)
+  listoRef.current = listo
+  useEffect(() => {
+    if (Platform.OS !== 'android' || estado !== 'mandado' || quedarse) return
+    const x = setTimeout(() => { listoRef.current(`📤 ${resumen}`); BackHandler.exitApp() }, VOLVER_MS)
+    return () => clearTimeout(x)
+  }, [estado, quedarse, resumen])
+
   // La nota, después: va a Hoy como mensaje sobre lo que compartiste.
   const terminar = async () => {
     const x = nota.trim()
@@ -64,7 +81,7 @@ export function Compartir({ c, items, resolviendo, listo }: { c: Credenciales; i
   }
 
   return (
-    <View style={[s.raiz, { backgroundColor: t.fondo, paddingBottom: ESP(4) + (teclado ? Math.max(0, teclado - bordes.bottom) : 0) }]}>
+    <View onTouchStart={() => setQuedarse(true)} style={[s.raiz, { backgroundColor: t.fondo, paddingBottom: ESP(4) + (teclado ? Math.max(0, teclado - bordes.bottom) : 0) }]}>
       <View style={s.cab}>
         <Text style={[s.titulo, { color: t.texto }]}>{estado === 'mandado' ? '✓ Mandado a Deprocast' : estado === 'error' ? 'No salió' : 'Mandando a Deprocast…'}</Text>
       </View>

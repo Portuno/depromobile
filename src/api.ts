@@ -130,7 +130,7 @@ export const buscarPersonas = (c: Credenciales, q: string) => pedir<{ personas: 
 export const vincularHablante = (c: Credenciales, id: number, a: { entidadId?: number | null; yo?: boolean }) => pedir<Hablante>(c, `hablantes/${id}`, { method: 'POST', body: JSON.stringify(a) })
 export const olvidarHablante = (c: Credenciales, id: number) => pedir<{ ok: true }>(c, `hablantes/${id}/olvidar`, { method: 'POST', body: '{}' })
 /** id: la clave del mensaje en la cola (un reintento no lo manda dos veces); en: cuándo lo escribiste (hora del teléfono). */
-export const mandarMensaje = (c: Credenciales, texto: string, o: { id?: string; en?: number } = {}) => pedir<{ ok: true; repetido?: boolean }>(c, 'mensaje', { method: 'POST', body: JSON.stringify({ texto, ...o }) })
+export const mandarMensaje = (c: Credenciales, texto: string, o: { id?: string; en?: number; compartido?: true } = {}) => pedir<{ ok: true; repetido?: boolean }>(c, 'mensaje', { method: 'POST', body: JSON.stringify({ texto, ...o }) })
 
 /** Un minuto de tu día en capas (plan v38, fase 6): solo números, nunca audio. */
 export type MinutoCapa = {

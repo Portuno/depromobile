@@ -34,7 +34,7 @@ async function base(): Promise<SQLite.SQLiteDatabase> {
       CREATE TABLE IF NOT EXISTS carga_cola (en INTEGER PRIMARY KEY, cargando INTEGER NOT NULL, nivel REAL);
     `)
     // Columnas nuevas (1.0) sobre una base que ya existía: si ya están, el ALTER falla y no pasa nada.
-    for (const sql of ['ALTER TABLE cola ADD COLUMN clave TEXT', 'ALTER TABLE voz_cola ADD COLUMN intentos INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE archivos_cola ADD COLUMN auto INTEGER NOT NULL DEFAULT 0']) {
+    for (const sql of ['ALTER TABLE cola ADD COLUMN clave TEXT', 'ALTER TABLE cola ADD COLUMN compartido INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE voz_cola ADD COLUMN intentos INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE archivos_cola ADD COLUMN auto INTEGER NOT NULL DEFAULT 0']) {
       try { await d.execAsync(sql) } catch { /* ya estaba */ }
     }
     db = d
@@ -94,11 +94,12 @@ export async function estadoSincro(): Promise<EstadoSincro> {
 }
 export const anotarError = (e: string | null) => fijarEstado('errorSincro', e)
 
-export async function encolar(texto: string) {
-  await (await base()).runAsync('INSERT INTO cola (texto, en, clave) VALUES (?, ?, ?)', texto, Date.now(), claveNueva())
+/** compartido: llegó por «Compartir → Deprocast»; el servidor lo guarda en el corpus antes de charlarlo. */
+export async function encolar(texto: string, o: { compartido?: boolean } = {}) {
+  await (await base()).runAsync('INSERT INTO cola (texto, en, clave, compartido) VALUES (?, ?, ?, ?)', texto, Date.now(), claveNueva(), o.compartido ? 1 : 0)
 }
-export async function cola(): Promise<{ id: number; texto: string; en: number; clave: string | null }[]> {
-  return (await base()).getAllAsync<{ id: number; texto: string; en: number; clave: string | null }>('SELECT id, texto, en, clave FROM cola ORDER BY id')
+export async function cola(): Promise<{ id: number; texto: string; en: number; clave: string | null; compartido: number }[]> {
+  return (await base()).getAllAsync<{ id: number; texto: string; en: number; clave: string | null; compartido: number }>('SELECT id, texto, en, clave, compartido FROM cola ORDER BY id')
 }
 export async function sacarDeCola(id: number) {
   await (await base()).runAsync('DELETE FROM cola WHERE id = ?', id)

@@ -1,0 +1,8 @@
+{
+  "name": "compartir-directo",
+  "version": "0.1.0",
+  "description": "Deprocast arriba en la hoja de compartir de Android (destino directo).",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT"
+}

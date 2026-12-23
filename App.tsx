@@ -58,6 +58,7 @@ import { instalarReporteDeErrores } from './src/errores'
 import { Captura } from './src/pantallas/Captura'
 import { Mapa } from './src/pantallas/Mapa'
 import { Compartir } from './src/pantallas/Compartir'
+import { publicarDestino } from './modules/compartir-directo'
 import { Validar } from './src/pantallas/Validar'
 import { Vincular } from './src/pantallas/Vincular'
 import { Hoy } from './src/pantallas/Hoy'
@@ -163,6 +164,7 @@ export default function App() {
     registrarCaptura()
     registrarRecorrido()
     registrarArchivos()
+    publicarDestino()
     void registrarPasos().then(() => registrarFondo())
     void registrarAvisos(c).catch(() => {})
     registrarPagos()

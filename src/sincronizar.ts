@@ -36,7 +36,7 @@ async function vaciarMensajes(c: Credenciales): Promise<{ error: string | null; 
   let descartados = 0
   for (const m of await cola()) {
     try {
-      await mandarMensaje(c, m.texto, { id: m.clave ?? `cola-${m.id}-${m.en}`, en: m.en })
+      await mandarMensaje(c, m.texto, { id: m.clave ?? `cola-${m.id}-${m.en}`, en: m.en, ...(m.compartido ? { compartido: true as const } : {}) })
       await sacarDeCola(m.id)
     } catch (e) {
       const clase = claseDe(statusDe(e))

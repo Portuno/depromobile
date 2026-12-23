@@ -112,6 +112,12 @@
 - **Llamada (#457):** ☎ en la Escucha; sin botón entre turnos (1,6 s de silencio cierra el turno), si le hablás encima
   se calla, «silencio» lo para; queda en el Diario y como pieza tuya; sigue con la pantalla apagada.
 
+### 12. Compartir directo (APK 1.12.0) · falta compilar y probar en el teléfono
+- **Destino directo:** Deprocast se publica en la fila de arriba de la hoja de compartir de Android (el orden lo decide
+  Android y sube con el uso). La hoja propia de Instagram la arma Instagram: ahí se llega por su botón de más opciones.
+- **Al corpus:** los links y textos compartidos quedan como pieza y se procesan; antes iban solo a la charla.
+- **Vuelve sola:** a los 2,5 segundos vuelve a la app de la que venías; tocar la pantalla la deja abierta para la nota.
+
 ## Orden sugerido
 1 → 4 → 2 → 3 → 5 → 6. Primero lo que hoy molesta (mapa y validar) y lo que más valor da (conversar); después la cara
 nueva y los módulos; temas y métricas al final.
